@@ -1,0 +1,23 @@
+import Link from 'next/link';
+import { asUser, has, isStaff, requireUser } from '@/lib/auth';
+import { removeEvent, saveEvent } from '@/actions/follow';
+import { daysBetween, today } from '@/lib/student';
+import { ActionForm } from '@/components/form';
+import { Bar } from '@/components/profile';
+import { day, Empty, EXAM, Field, Head, round, Section, SUBJECT, SubjectName } from '@/components/ui';
+export const metadata = { title: 'Calendar' };
+const KIND = { en: { exam: 'Exam or test', syllabus: 'Syllabus', meeting: 'Meeting', holiday: 'Holiday' }, kn: { exam: 'ಪರೀಕ್ಷೆ', syllabus: 'ಪಠ್ಯಕ್ರಮ', meeting: 'ಸಭೆ', holiday: 'ರಜೆ' } };
+export default async function Page() {
+  const s = await requireUser(), now = today(), staff = isStaff(s), kn = has(s, 'parent') && s.lang === 'kn', admin = has(s, 'admin');
+  const d = await asUser(s.userId, async (tx) => ({
+    events: await tx`select id, day, title, kind, exam_code from calendar_events where day >= ${now} order by day`, tests: await tx`select id, held_on as day, name as title from tests where held_on >= ${now} and not is_template order by held_on`,
+    cover: staff ? await tx`with used as (select distinct ts.section_id, c.id, c.subject_code from test_sections ts join tests t on t.id = ts.test_id and not t.is_template join (select test_id, chapter_id from questions union select test_id, chapter_id from test_parts) q on q.test_id = t.id join chapters c on c.id = q.chapter_id)
+      select s.name as section, s.class_year, u.subject_code, count(*) filter (where c.class_year = s.class_year) as done, (select count(*) from chapters x where x.subject_code = u.subject_code and x.class_year = s.class_year) as total from used u join sections s on s.id = u.section_id join chapters c on c.id = u.id group by s.id, u.subject_code order by s.name, u.subject_code` : [],
+  }));
+  const list = [...d.events.map((e) => ({ id: e.id as string, day: e.day as string, title: e.title as string, kind: e.kind as keyof typeof KIND.en, exam: e.exam_code as string | null, href: '' })), ...d.tests.map((t) => ({ id: t.id as string, day: t.day as string, title: t.title as string, kind: 'exam' as const, exam: null, href: staff ? `/tests/${t.id}` : '' }))].sort((a, b) => a.day.localeCompare(b.day));
+  const first = list.find((e) => e.kind === 'exam');
+  return <div className="grid gap-10"><Head title={kn ? 'ದಿನಾಂಕಗಳು' : first ? `${first.title} is ${daysBetween(now, first.day) === 0 ? 'today' : `in ${daysBetween(now, first.day)} day${daysBetween(now, first.day) === 1 ? '' : 's'}`}` : 'Calendar'} />
+    {list.length ? <ol>{list.map((e) => { const n = daysBetween(now, e.day); return <li key={e.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line py-3"><span className="w-28 font-semibold">{day(e.day, true)}</span><span className="flex-1">{e.href ? <Link href={e.href}>{e.title}</Link> : e.title} <span className="hint">{KIND[kn ? 'kn' : 'en'][e.kind]}{e.exam && ` · ${EXAM[e.exam]} countdown`}</span></span><span className="text-soft">{kn ? (n === 0 ? 'ಇಂದು' : `${n} ದಿನ`) : n === 0 ? 'Today' : `${n} day${n === 1 ? '' : 's'}`}</span>{admin && !e.href && <ActionForm action={removeEvent} submit="Remove" kind="plain" small hidden={{ id: e.id }} confirm={`Remove ${e.title}?`} />}</li>; })}</ol> : <Empty>{kn ? 'ಯಾವುದೇ ದಿನಾಂಕ ಸೇರಿಸಿಲ್ಲ.' : 'No dates have been added yet.'}</Empty>}
+    {admin && <Section title="Add a date"><ActionForm action={saveEvent} submit="Add" reset className="grid items-end gap-4 sm:grid-cols-4"><Field label="Title"><input name="title" required /></Field><Field label="Date"><input name="day" type="date" min={now} required /></Field><Field label="Type"><select name="kind">{Object.entries(KIND.en).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field><Field label="Start of which exam? (optional)"><select name="exam_code"><option value="">None</option>{Object.entries(EXAM).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field></ActionForm><p className="hint mt-2">Choosing an exam sets the “days left” countdown on student pages. Check the date on the official website first.</p></Section>}
+    {d.cover.length > 0 && <Section title="Chapters tested so far"><div className="grid gap-x-10 gap-y-3 md:grid-cols-2">{d.cover.map((c) => <div key={c.section + c.subject_code}><p className="flex justify-between"><span>{c.section} · <SubjectName code={c.subject_code} /></span><span>{c.done} of {c.total}</span></p><Bar value={(100 * c.done) / c.total} color={SUBJECT[c.subject_code].color} label={`${round((100 * c.done) / c.total)}%`} /></div>)}</div><p className="hint mt-2">Counts chapters of the section’s own class that appear in at least one test.</p></Section>}</div>;
+}

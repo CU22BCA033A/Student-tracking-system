@@ -481,7 +481,8 @@ create table calendar_events (
   college_id uuid not null references colleges on delete cascade,
   day date not null,
   title text not null,
-  kind text not null check (kind in ('exam','syllabus','meeting','holiday'))
+  kind text not null check (kind in ('exam','syllabus','meeting','holiday')),
+  exam_code text references exams -- set when this is the date of that exam, for countdowns
 );
 create table parent_messages (
   id uuid primary key default gen_random_uuid(),
