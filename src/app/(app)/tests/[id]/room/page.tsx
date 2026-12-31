@@ -14,8 +14,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   await closeExpired(s.college.id);
   const d = await asUser(s.userId, async (tx) => ({ t: (await tx`select * from tests where id = ${id} and online`)[0], st: (await tx`select id, extra_time_pct from students where user_id = ${s.userId}`)[0], a: (await tx`select *, extract(epoch from ends_at - now())::float8 as left from online_attempts where test_id = ${id}`)[0] }));
   if (!d.t || !d.st) notFound();
-  const done = (text: string) => <div className="mx-auto max-w-xl"><Head title={d.t.name} lead={text} /><Link className="btn" href="/tests">Back to tests</Link></div>;
-  if (d.a?.submitted_at) return done(d.t.released ? 'You have submitted this test. The results are out.' : 'You have submitted this test. Your lecturer will release the results.');
+  const done = (text: string, title = d.t.name as string) => <div className="mx-auto max-w-xl"><Head title={title} lead={text} /><Link className="btn" href="/tests">Back to tests</Link></div>;
+  if (d.a?.submitted_at) return done(d.t.released ? `${d.t.name}. The results are out.` : `${d.t.name}. Your lecturer will release the results.`, 'Your test is submitted');
   if (!d.a && d.t.closes_at < new Date()) return done('This test has closed.');
   if (!d.a && d.t.opens_at > new Date()) return done(`Opens ${d.t.opens_at.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}.`);
   // Only what the student needs to answer: the key and tags stay on the server

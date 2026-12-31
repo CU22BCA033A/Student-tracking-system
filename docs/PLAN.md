@@ -1,6 +1,18 @@
-# Abhyasa: Phase 0 plan
+# Abhyasa: plan and design decisions
 
-Written 31 December 2026. No app code exists yet. This plan follows `docs/SPEC.md`; section 2 lists where I suggest something different.
+> **What was built differently.** Sections 1 to 10 are the original plan of 31 December 2026, kept as a record. The code now lives in this repository, and these choices changed. Current gaps are in [`STATUS.md`](STATUS.md).
+>
+> | Planned | Built | Why |
+> |---|---|---|
+> | Supabase sign-in service | Own sign-in: scrypt password hashes, random session tokens stored only as hashes, httpOnly cookie | Students and parents have no email, and it could be fully tested |
+> | Supabase only | Any PostgreSQL 15 or newer through a pooled connection | No lock-in, same tests everywhere |
+> | next-intl | A small dictionary in `src/lib/words.ts` | Only parent pages, report cards and messages are in Kannada |
+> | shadcn/ui parts | Native HTML controls | Accessible by default, less code |
+> | Generated PDFs | Print page and the browser's "Save as PDF" | Correct Kannada shaping |
+> | Logos in file storage | Logos in the database, resized | One service fewer to set up |
+> | Stop after each phase | All phases in one go | Asked for by the owner |
+
+Written 31 December 2026, before any code. This plan follows `docs/SPEC.md`; section 2 lists where I suggest something different.
 
 ## 1. Decisions needed from you
 

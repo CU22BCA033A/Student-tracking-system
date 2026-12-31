@@ -4,7 +4,7 @@ export type TestPoint = { date: string; pct: number | null; classAvg: number | n
 export type Flag = { kind: 'fall' | 'goal' | 'absence' | 'pass' | 'sudden'; text: string; weight: number };
 
 /** Reasons a student may need support. points must be in date order. */
-export function supportFlags(points: TestPoint[], opts: { goal?: number | null; predictedHigh?: number | null; max?: number; examName?: string; passRisk?: { subject: string; low: number; need: number }[] }): Flag[] {
+export function supportFlags(points: TestPoint[], opts: { goal?: number | null; predictedHigh?: number | null; max?: number; examName?: string; passRisk?: { subject: string; low: number; need: number }[]; passVerified?: boolean }): Flag[] {
   const flags: Flag[] = [];
   // Compare with the class so that one hard paper does not flag everybody
   const taken = points.filter((p) => p.pct != null).map((p) => ({ ...p, rel: p.pct! - (p.classAvg ?? p.pct!) }));
@@ -30,6 +30,6 @@ export function supportFlags(points: TestPoint[], opts: { goal?: number | null; 
   }
   if (opts.goal && opts.predictedHigh != null && opts.max && opts.goal - opts.predictedHigh > 0.15 * opts.max)
     flags.push({ kind: 'goal', text: `Goal of ${opts.goal} in ${opts.examName} is ${Math.round(opts.goal - opts.predictedHigh)} marks above the predicted range`, weight: 1 + (opts.goal - opts.predictedHigh) / opts.max * 4 });
-  for (const p of opts.passRisk ?? []) flags.push({ kind: 'pass', text: `${p.subject}: predicted theory marks could be as low as ${p.low}; ${p.need} needed to pass`, weight: 3 });
+  for (const p of opts.passRisk ?? []) flags.push({ kind: 'pass', text: `${p.subject}: predicted theory marks could be as low as ${p.low}; ${p.need} needed to pass${opts.passVerified ? '' : ' (pass mark not verified)'}`, weight: 3 });
   return flags;
 }

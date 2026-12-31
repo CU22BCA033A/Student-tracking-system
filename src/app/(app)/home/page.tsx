@@ -32,7 +32,7 @@ async function Staff({ s }: { s: CollegeSession }) {
     const subjects = wide ? await Promise.all(['PHY', 'CHE', 'MAT', 'BIO', 'CSC'].map(async (c) => ({ c, rows: await averages(tx, { section: '', subject: c, exam: '', from: '', to: '' }) }))) : [];
     const kinds = wide ? ['track', 'compare', 'support', 'weakest', 'dates'] : lecturer ? ['weakest', 'spread', 'support', 'tests', 'dates'] : ['support', 'track', 'tests', 'dates'];
     const cards = [];
-    for (const k of kinds) cards.push({ k, ...(await renderWidget(tx, s, blank(k))) });
+    for (const k of kinds) cards.push({ k, ...(await renderWidget(tx, s, { ...blank(k), ...(k === 'support' && { h: 2 }) })) });
     return { count, todo: todo.filter((t) => t.missing > 0), gaps, re, subjects, cards };
   });
   if (!d.count.students) return <><Head title={`Welcome, ${s.name}`} /><Empty action={has(s, 'admin') && <Link className="btn btn-act" href="/admin/guide">Open the setup guide</Link>}>{has(s, 'admin') ? 'Set up your college first. It takes a few minutes.' : 'No students are assigned to you yet. Please ask your college admin.'}</Empty></>;

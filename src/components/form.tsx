@@ -35,7 +35,7 @@ function Credentials({ list }: { list: Credential[] }) {
     <div className="panel">
       <p className="mb-2"><strong>Copy or print these now.</strong> The passwords are not shown again. Each person sets their own at first sign-in.</p>
       <button type="button" className="btn btn-sm mb-2" onClick={async () => { await navigator.clipboard.writeText(['Name\tLogin\tPassword', ...list.map((c) => `${c.name}\t${c.login}\t${c.password}`)].join('\n')); setCopied(true); }}>{copied ? 'Copied' : 'Copy for Excel'}</button>
-      <div className="scroll max-h-80 overflow-y-auto"><table className="table"><thead><tr><th>Name</th><th>Login</th><th>Temporary password</th></tr></thead><tbody>{list.map((c) => <tr key={c.login}><td>{c.name}</td><td>{c.login}</td><td><code>{c.password}</code></td></tr>)}</tbody></table></div>
+      <div className="scroll max-h-80 overflow-y-auto" tabIndex={0}><table className="table"><thead><tr><th>Name</th><th>Login</th><th>Temporary password</th></tr></thead><tbody>{list.map((c) => <tr key={c.login}><td>{c.name}</td><td>{c.login}</td><td><code>{c.password}</code></td></tr>)}</tbody></table></div>
     </div>
   );
 }

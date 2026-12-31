@@ -176,7 +176,7 @@ export async function recomputeStudents(db: Db, collegeId: string, ids: string[]
     }).sort((a, b) => a.date.localeCompare(b.date));
     const passPct = (board.pattern.rules.pass_subject_pct ?? 30) / 100;
     const passRisk = st.class_year === 2 ? board.p.perSubject.map((x) => ({ subject: subjects.get(x.subject)!.name as string, low: x.low, mid: x.mid, need: Math.ceil(passPct * x.max) })).filter((x) => x.low < x.need && x.mid < 1.35 * x.need) : [];
-    const f = supportFlags(points, { goal: primary?.goal, predictedHigh: primary?.high, max: primary?.max, examName: primary?.name, passRisk });
+    const f = supportFlags(points, { goal: primary?.goal, predictedHigh: primary?.high, max: primary?.max, examName: primary?.name, passRisk, passVerified: board.pattern.verified });
     if (f.length) flags.push({ college_id: collegeId, student_id: st.id, reasons: f, score: f.reduce((a, x) => a + x.weight, 0) });
   }
   // keep any cause a lecturer has corrected

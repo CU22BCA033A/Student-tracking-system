@@ -10,8 +10,8 @@
   --weak: #a34a28; --on-weak: #fff; --needs: #eab58e; --on-needs: #2b1509; --steady: #a9d0c6; --on-steady: #0c2a26; --strong: #1c7468; --on-strong: #fff; --none: #ece6d8;
   --bad: #9c2f1c; --good: #1c6b5f;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { color-scheme: dark; --paper: #111615; --surface: #171d1c; --sunk: #202826; --ink: #eceae2; --soft: #a9b1ad; --line: #2e3836; --line-strong: #5e6a67; --teal: #1d7078; --teal-ink: #7cc5c8; --act: #e2a32b; --act-soft: #3a2f14; --phy: #4f8ae6; --che: #d9608f; --mat: #8f74ea; --bio: #2aa079; --csc: #c2701f; --other: #98a19d; --none: #262e2c; --bad: #f0917c; --good: #7cc9b8; --weak: #b85a36; --needs: #e0a57b; --steady: #93bfb4; --strong: #22887a; } }
-:root[data-theme='dark'] { color-scheme: dark; --paper: #111615; --surface: #171d1c; --sunk: #202826; --ink: #eceae2; --soft: #a9b1ad; --line: #2e3836; --line-strong: #5e6a67; --teal: #1d7078; --teal-ink: #7cc5c8; --act: #e2a32b; --act-soft: #3a2f14; --phy: #4f8ae6; --che: #d9608f; --mat: #8f74ea; --bio: #2aa079; --csc: #c2701f; --other: #98a19d; --none: #262e2c; --bad: #f0917c; --good: #7cc9b8; --weak: #b85a36; --needs: #e0a57b; --steady: #93bfb4; --strong: #22887a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { color-scheme: dark; --paper: #111615; --surface: #171d1c; --sunk: #202826; --ink: #eceae2; --soft: #a9b1ad; --line: #2e3836; --line-strong: #5e6a67; --teal: #1d7078; --teal-ink: #7cc5c8; --act: #e2a32b; --act-soft: #3a2f14; --phy: #4f8ae6; --che: #d9608f; --mat: #8f74ea; --bio: #2aa079; --csc: #c2701f; --other: #98a19d; --none: #262e2c; --bad: #f0917c; --good: #7cc9b8; --weak: #b85a36; --needs: #e0a57b; --steady: #93bfb4; --strong: #1f7d70; } }
+:root[data-theme='dark'] { color-scheme: dark; --paper: #111615; --surface: #171d1c; --sunk: #202826; --ink: #eceae2; --soft: #a9b1ad; --line: #2e3836; --line-strong: #5e6a67; --teal: #1d7078; --teal-ink: #7cc5c8; --act: #e2a32b; --act-soft: #3a2f14; --phy: #4f8ae6; --che: #d9608f; --mat: #8f74ea; --bio: #2aa079; --csc: #c2701f; --other: #98a19d; --none: #262e2c; --bad: #f0917c; --good: #7cc9b8; --weak: #b85a36; --needs: #e0a57b; --steady: #93bfb4; --strong: #1f7d70; }
 
 @theme inline {
   --font-sans: 'Anek Latin Variable', 'Anek Kannada Variable', system-ui, sans-serif;
@@ -71,6 +71,7 @@
   :root { --paper: #fff !important; --surface: #fff !important; --ink: #111 !important; --soft: #444 !important; --line: #ccc !important; }
   .no-print { display: none !important; }
   .sheet { break-after: page; } .sheet:last-child { break-after: auto; }
-  @page { size: A4; margin: 14mm; }
+  .sheet { font-size: 12px !important; line-height: 1.4; margin: 0 !important; max-width: none !important; } .sheet .table td, .sheet .table th { padding-block: 2.5px !important; } .sheet footer { margin-top: 2.25rem !important; break-inside: avoid; }
+  @page { size: A4; margin: 11mm; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

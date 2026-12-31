@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { asUser, has, isStaff, requireUser } from '@/lib/auth';
 import { removeEvent, saveEvent } from '@/actions/follow';
 import { daysBetween, today } from '@/lib/student';
+import { streamSubjects } from '@/engine/eligibility';
 import { ActionForm } from '@/components/form';
 import { Bar } from '@/components/profile';
 import { day, Empty, EXAM, Field, Head, round, Section, SUBJECT, SubjectName } from '@/components/ui';
@@ -12,7 +13,7 @@ export default async function Page() {
   const d = await asUser(s.userId, async (tx) => ({
     events: await tx`select id, day, title, kind, exam_code from calendar_events where day >= ${now} order by day`, tests: await tx`select id, held_on as day, name as title from tests where held_on >= ${now} and not is_template order by held_on`,
     cover: staff ? await tx`with used as (select distinct ts.section_id, c.id, c.subject_code from test_sections ts join tests t on t.id = ts.test_id and not t.is_template join (select test_id, chapter_id from questions union select test_id, chapter_id from test_parts) q on q.test_id = t.id join chapters c on c.id = q.chapter_id)
-      select s.name as section, s.class_year, u.subject_code, count(*) filter (where c.class_year = s.class_year) as done, (select count(*) from chapters x where x.subject_code = u.subject_code and x.class_year = s.class_year) as total from used u join sections s on s.id = u.section_id join chapters c on c.id = u.id group by s.id, u.subject_code order by s.name, u.subject_code` : [],
+      select s.name as section, s.class_year, s.stream, u.subject_code, count(*) filter (where c.class_year = s.class_year) as done, (select count(*) from chapters x where x.subject_code = u.subject_code and x.class_year = s.class_year) as total from used u join sections s on s.id = u.section_id join chapters c on c.id = u.id group by s.id, u.subject_code order by s.name, u.subject_code`.then((l) => l.filter((c) => streamSubjects(c.stream).includes(c.subject_code))) : [],
   }));
   const list = [...d.events.map((e) => ({ id: e.id as string, day: e.day as string, title: e.title as string, kind: e.kind as keyof typeof KIND.en, exam: e.exam_code as string | null, href: '' })), ...d.tests.map((t) => ({ id: t.id as string, day: t.day as string, title: t.title as string, kind: 'exam' as const, exam: null, href: staff ? `/tests/${t.id}` : '' }))].sort((a, b) => a.day.localeCompare(b.day));
   const first = list.find((e) => e.kind === 'exam');
