@@ -104,6 +104,12 @@ test('students, staff and sections can be added and edited after the first setup
   await admin.goto('/students'); await admin.getByRole('link', { name: 'Add a student' }).click();
   const add = admin.locator('#add'); await add.getByLabel('Name').fill('Deepa S'); await add.getByLabel('Roll number').fill('4'); await add.getByRole('button', { name: 'Add student' }).click();
   await expect(admin.getByRole('heading', { name: '4 students' })).toBeVisible(); await expect(add.getByRole('button', { name: 'Add student' })).toBeVisible();
+  // A PDF list without a section column
+  const maker = await admin.context().newPage(); await maker.setContent('<h3>Admission list</h3><table style="width:100%"><tr><th align=left>Sl No<th align=left>Name of the student<th align=left>Reg No</tr><tr><td>1<td>Eshwar Bhat<td>26SC-05</tr><tr><td>2<td>Fathima Begum S<td>26SC-06</tr></table>');
+  const list = { name: 'list.pdf', mimeType: 'application/pdf', buffer: await maker.pdf() }; await maker.close();
+  await admin.getByLabel('Student file').setInputFiles(list); await expect(admin.getByText('The file does not say the section. Choose it above.').first()).toBeVisible();
+  await admin.getByLabel('Section, if the file does not say it').selectOption('PCMB-A'); await press('Add 2 students');
+  await expect(admin.getByRole('heading', { name: '6 students' })).toBeVisible(); await expect(admin.getByRole('row', { name: /26SC-06 Fathima Begum S PCMB-A/ })).toBeVisible();
   await admin.goto('/students'); await admin.getByRole('link', { name: 'Edit Deepa S' }).click();
   await admin.getByLabel('Name', { exact: true }).fill('Deepa Shet'); await press('Save changes'); await expect(admin.getByRole('heading', { name: 'Edit Deepa Shet' })).toBeVisible();
   await admin.goto('/admin/sections'); const sec = admin.locator('details', { hasText: 'PCMB-A' }).last(); await sec.getByText('Edit').click(); await sec.getByLabel('Name').fill('PCMB-One'); await admin.getByRole('button', { name: 'Save changes' }).last().click();

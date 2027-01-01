@@ -40,3 +40,7 @@ it('joins rows to students only when certain', () => {
   expect(rows[2].checks.join()).toMatch(/matched by name.*CHE is empty.*not as zero/); expect(rows[3].problems.join()).toMatch(/55 is more than the maximum 50/);
   const fixed = matchRows(s, people, cols, { students: { [rows[1].line]: 'a' } }).rows; expect(fixed[0].problems.join()).toMatch(/more than once/);
 });
+it('reads a list of students from a PDF, also with only one number in each row', async () => {
+  const s = await readResultFile(file('list.pdf'), true);
+  expect(s.rows.map((r) => [r.cells[s.roll!], r.cells[s.name!], r.cells[s.section!]])).toEqual(Array.from({ length: 50 }, (_, i) => [`26PU${String(i + 1).padStart(3, '0')}`, `${['Asha Kumar', 'Bharath M S', 'Chaya Rao'][i % 3]}`, i % 2 ? 'PCMB B' : 'PCMB A']));
+});

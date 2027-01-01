@@ -28,24 +28,24 @@ async function pdfWords(buf: ArrayBuffer): Promise<Word[][]> {
     return pages;
   } finally { await pdf.cleanup(); }
 }
-/** A result sheet from a PDF, Excel or CSV file. */
-export async function readResultFile(file: File): Promise<Sheet> {
+/** A result sheet, or with list a list of students, from a PDF, Excel or CSV file. */
+export async function readResultFile(file: File, list = false): Promise<Sheet> {
   if (!(file instanceof File) || !file.size) throw new Error('Choose a file first.');
   if (file.size > 3.5 * 1024 * 1024) throw new Error('The file must be 3.5 MB or smaller.');
   let sheet: Sheet;
   if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
     const pages = await pdfWords(await file.arrayBuffer());
     if (pages.reduce((a, p) => a + p.length, 0) < 10) throw new Error(SCAN);
-    sheet = analysePdf(pages, file.name);
+    sheet = analysePdf(pages, file.name, list);
   } else {
     // A workbook may hold one sheet for each section; sheets with the same headings are joined
     const all = (await readSheets(file)).filter((s) => s.rows.length > 1).map((s) => ({ name: s.name, s: analyse(s.rows, { file: file.name }) })).filter((x) => x.s.rows.length);
     if (!all.length) throw new Error('No table was found in this file.');
-    const first = all.find((x) => x.s.subjects.length) ?? all[0], same = (x: Sheet) => x.columns.map((c) => c.label).join('|') === first.s.columns.map((c) => c.label).join('|');
+    const first = all.find((x) => (list ? x.s.roll != null && x.s.name != null : x.s.subjects.length)) ?? all[0], same = (x: Sheet) => x.columns.map((c) => c.label).join('|') === first.s.columns.map((c) => c.label).join('|');
     sheet = first.s;
     for (const x of all) if (x !== first) { if (same(x.s)) sheet.rows.push(...x.s.rows); else sheet.skipped.push(`Sheet "${x.name}" has other headings and was not read`); }
   }
-  if (!sheet.rows.length) throw new Error('No table of marks was found in this file.');
+  if (!sheet.rows.length) throw new Error(list ? 'No list of students was found in this file.' : 'No table of marks was found in this file.');
   if (sheet.rows.length > 1000) throw new Error('Import at most 1,000 students at a time.');
   sheet.rows.forEach((r, i) => { r.line = i + 1; });
   return sheet;

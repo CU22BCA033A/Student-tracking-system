@@ -8,6 +8,7 @@ import { root, type Tx } from '@/lib/db';
 import { hashPassword, temporaryPassword } from '@/lib/password';
 import { processLogo } from '@/lib/logo';
 import { readSheet } from '@/lib/sheet';
+import { readResultFile } from '@/lib/result-file';
 import { recomputeStudents } from '@/lib/recompute';
 import { targetProblem } from '@/engine/eligibility';
 
@@ -195,20 +196,20 @@ export async function importStudents(_: State<any>, f: FormData): Promise<State<
       refresh();
       return { ok: `${rows.length} students added.`, at: Date.now() };
     }
-    const table = await readSheet(f.get('file') as File).catch((e) => { throw new Problem(e.message); });
-    const head = table[0].map((h) => h.toLowerCase());
-    const col = (...names: string[]) => head.findIndex((h) => names.some((n) => h.includes(n)));
-    const at = { roll: col('roll', 'reg'), name: col('name'), section: col('section', 'class') };
-    const absent = Object.entries(at).filter(([, i]) => i < 0).map(([k]) => k);
-    if (absent.length) throw new Problem(`No column found for: ${absent.join(', ')}. The heading row needs Roll number, Name and Section.`);
-    const { have, secs } = await asUser(s.userId, async (tx) => ({ have: new Set((await tx`select roll_no from students`).map((r) => r.roll_no)), secs: new Set((await tx`select s.name from sections s join academic_years y on y.id = s.year_id where y.is_current`).map((r) => r.name.toLowerCase())) }));
+    const sheet = await readResultFile(f.get('file') as File, true).catch((e) => { throw new Problem(e.message); });
+    const { roll, name, section } = sheet, lost = [roll == null && 'roll number', name == null && 'name'].filter(Boolean);
+    if (roll == null || name == null) throw new Problem(`No column found for: ${lost.join(' and ')}. The list needs a heading row with Roll number and Name.`);
+    const { have, secs } = await asUser(s.userId, async (tx) => ({ have: new Set((await tx`select roll_no from students`).map((r) => r.roll_no)), secs: (await tx`select s.name from sections s join academic_years y on y.id = s.year_id where y.is_current`).map((r) => r.name as string) }));
+    const plain = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, ''), chosen = String(f.get('section') ?? '');
     const seen = new Set<string>();
-    const rows = table.slice(1).map((r, i) => {
-      const row = { roll_no: r[at.roll] ?? '', name: r[at.name] ?? '', section: r[at.section] ?? '' };
+    const rows = sheet.rows.map((r) => {
+      // The section comes from the file; the chosen one is used only where the file says nothing
+      const said = section == null ? '' : r.cells[section], like = secs.filter((x) => plain(x) === plain(said));
+      const row = { roll_no: r.cells[roll], name: r.cells[name], section: said ? secs.find((x) => x.toLowerCase() === said.toLowerCase()) ?? (like.length === 1 ? like[0] : said) : chosen };
       const p = student.safeParse(row);
-      const problem = !p.success ? p.error.issues[0].message : have.has(row.roll_no) ? 'This roll number already exists.' : seen.has(row.roll_no) ? 'This roll number is in the file twice.' : !secs.has(row.section.toLowerCase()) ? `There is no section called "${row.section}".` : null;
+      const problem = !row.section ? 'The file does not say the section. Choose it above.' : !p.success ? p.error.issues[0].message : have.has(row.roll_no) ? 'This roll number already exists.' : seen.has(row.roll_no) ? 'This roll number is in the file twice.' : !secs.includes(row.section) ? `There is no section called "${row.section}".` : null;
       seen.add(row.roll_no);
-      return { line: i + 2, ...row, problem };
+      return { line: r.line, ...row, problem };
     });
     return { data: { rows }, at: Date.now() };
   } catch (e) { return { error: message(e), at: Date.now() }; }

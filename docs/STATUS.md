@@ -8,7 +8,7 @@ Last checked 1 January 2027, on a local PostgreSQL 16 database with demo data.
 |---|---|
 | College registration, approval, setup, student import, logins | Browser test, start to finish |
 | Result sheet (PDF, Excel, CSV) read at New test and on Import: marks, short subject names, date, absence, totals check | Unit tests compare every mark in 8 PDF layouts with the known answer; browser test from PDF to saved marks. Tried only with made-up sheets, not yet with a real college's PDF. Scanned or photographed sheets are refused, not guessed |
-| Adding and editing students, staff, sections and the year after setup | Browser test |
+| Adding many students from PDF, Excel or CSV; adding and editing students, staff, sections and the year after setup | Browser test |
 | Marks grid, CSV import, answer key corrections with recalculation | Browser test; results compared with hand calculation |
 | Online test room: saving, lost connection, reload, submit, no answers leaked | Browser test |
 | One college, parent, student or unassigned lecturer cannot read another's data | Database tests on every table, and a browser test |

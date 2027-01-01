@@ -169,14 +169,16 @@ function headCells(l: Line): Span[] {
   return out;
 }
 /** Puts the words of a PDF back into the columns they were printed in, then reads the table. */
-export function analysePdf(pages: Word[][], file?: string): Sheet {
+export function analysePdf(pages: Word[][], file?: string, list = false): Sheet {
+  // A list of students has few numbers in a row: one roll number is enough
+  const least = list ? 1 : 2;
   const lines = toLines(pages);
   let h = -1, best = 1;
   lines.forEach((l, i) => { const x = headingScore(headCells(l).map((c) => c.words.map((w) => w.t).join(' '))); if (x > best) { best = x; h = i; } });
-  const body = lines.slice(h + 1), values = (l: Line) => l.words.filter((w) => isValue(w.t)).length, noise = /\b(page \d|average|highest|lowest|total students|note|signature|printed|generated|maximum|max)\b/i;
-  const counts = body.filter((l) => !noise.test(text(l))).map(values).filter((n) => n >= 2).sort((a, b) => a - b), usual = counts[Math.floor(counts.length / 2)] ?? 0;
+  const body = lines.slice(h + 1), values = (l: Line) => l.words.filter((w) => (list ? /\d/.test(w.t) : isValue(w.t))).length, noise = /\b(page \d|average|highest|lowest|total students|note|signature|printed|generated|maximum|max)\b/i;
+  const counts = body.filter((l) => !noise.test(text(l))).map(values).filter((n) => n >= least).sort((a, b) => a - b), usual = counts[Math.floor(counts.length / 2)] ?? 0;
   if (!usual) return analyse([], { above: lines.map(text), file });
-  const good = body.filter((l) => values(l) >= Math.max(2, 0.6 * usual) && !noise.test(text(l)));
+  const good = body.filter((l) => values(l) >= Math.max(least, 0.6 * usual) && !noise.test(text(l)));
   // Columns are the clear vertical gaps that no row crosses
   let cols: { x0: number; x1: number; head: Span[] }[] = [];
   for (const w of good.flatMap((l) => l.words).sort((a, b) => a.x0 - b.x0)) { const c = cols.at(-1); if (c && w.x0 - c.x1 < 1.5) c.x1 = Math.max(c.x1, w.x1); else cols.push({ x0: w.x0, x1: w.x1, head: [] }); }
@@ -253,7 +255,7 @@ export function analysePdf(pages: Word[][], file?: string): Sheet {
   for (const l of lines.slice(end)) {
     if (headText.has(norm(text(l)))) continue;
     const r = toRow(l);
-    if (values(l) >= Math.max(2, 0.6 * usual) || (rollCol >= 0 && /\d/.test(r[rollCol]) && (nameCol < 0 || r[nameCol]) && !/[:]/.test(r[rollCol]))) table.push({ l, r }); else loose.push(l);
+    if (values(l) >= Math.max(least, 0.6 * usual) || (rollCol >= 0 && /\d/.test(r[rollCol]) && (nameCol < 0 || r[nameCol]) && !/[:]/.test(r[rollCol]))) table.push({ l, r }); else loose.push(l);
   }
   // A name printed on two or three lines belongs to the nearest row
   const extra = new Map<(typeof table)[number], Line[]>();
