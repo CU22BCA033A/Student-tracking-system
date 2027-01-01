@@ -9,6 +9,7 @@ import { hashPassword, temporaryPassword } from '@/lib/password';
 import { processLogo } from '@/lib/logo';
 import { readSheet } from '@/lib/sheet';
 import { readResultFile } from '@/lib/result-file';
+import { sameName } from '@/engine/result-sheet';
 import { recomputeStudents } from '@/lib/recompute';
 import { targetProblem } from '@/engine/eligibility';
 
@@ -179,7 +180,7 @@ async function insertStudents(tx: Tx, s: CollegeSession, rows: NewStudent[]) {
     await tx`insert into student_targets ${tx([primary, 'KCET', 'BOARD'].map((e) => ({ college_id: s.college.id, student_id: st.id, exam_code: e, exam_year: year, is_primary: e === primary })))}`;
   }
 }
-const student = z.object({ roll_no: z.string().trim().regex(/^[A-Za-z0-9/-]{1,20}$/, 'Roll numbers can use letters, digits, / and - only.'), name: text('Name'), section: text('Section', 30) });
+const student = z.object({ roll_no: z.string().trim().regex(/^[A-Za-z0-9/._-]{1,20}$/, 'Roll numbers can use letters, digits, / . _ and - only, up to 20.'), name: text('Name'), section: text('Section', 30) });
 export const addStudent = act(async (f) => {
   const d = student.parse(Object.fromEntries(f));
   await admin(async (tx, s) => { await insertStudents(tx, s, [d]); await audit(tx, s, 'student.added', { roll: d.roll_no }); });
@@ -199,17 +200,16 @@ export async function importStudents(_: State<any>, f: FormData): Promise<State<
     const sheet = await readResultFile(f.get('file') as File, true).catch((e) => { throw new Problem(e.message); });
     const { roll, name, section } = sheet, lost = [roll == null && 'roll number', name == null && 'name'].filter(Boolean);
     if (roll == null || name == null) throw new Problem(`No column found for: ${lost.join(' and ')}. The list needs a heading row with Roll number and Name.`);
-    const { have, secs } = await asUser(s.userId, async (tx) => ({ have: new Set((await tx`select roll_no from students`).map((r) => r.roll_no)), secs: (await tx`select s.name from sections s join academic_years y on y.id = s.year_id where y.is_current`).map((r) => r.name as string) }));
+    const { have, secs } = await asUser(s.userId, async (tx) => ({ have: new Map((await tx`select roll_no, name from students`).map((r) => [r.roll_no.toLowerCase() as string, r.name as string])), secs: (await tx`select s.name from sections s join academic_years y on y.id = s.year_id where y.is_current`).map((r) => r.name as string) }));
     const plain = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, ''), chosen = String(f.get('section') ?? '');
     const seen = new Set<string>();
     const rows = sheet.rows.map((r) => {
-      // The section comes from the file; the chosen one is used only where the file says nothing
-      const said = section == null ? '' : r.cells[section], like = secs.filter((x) => plain(x) === plain(said));
-      const row = { roll_no: r.cells[roll], name: r.cells[name], section: said ? secs.find((x) => x.toLowerCase() === said.toLowerCase()) ?? (like.length === 1 ? like[0] : said) : chosen };
-      const p = student.safeParse(row);
-      const problem = !row.section ? 'The file does not say the section. Choose it above.' : !p.success ? p.error.issues[0].message : have.has(row.roll_no) ? 'This roll number already exists.' : seen.has(row.roll_no) ? 'This roll number is in the file twice.' : !secs.includes(row.section) ? `There is no section called "${row.section}".` : null;
-      seen.add(row.roll_no);
-      return { line: r.line, ...row, problem };
+      // The section comes from the file. The chosen one is used where the file says nothing, or says something that is not one of the college's sections
+      const said = section == null ? '' : r.cells[section], like = secs.filter((x) => plain(x) === plain(said)), known = secs.find((x) => x.toLowerCase() === said.toLowerCase()) ?? (said && like.length === 1 ? like[0] : null);
+      const row = { roll_no: r.cells[roll].replace(/\s+/g, ''), name: r.cells[name], section: known ?? (chosen || (!said && secs.length === 1 ? secs[0] : '')) }, key = row.roll_no.toLowerCase(), old = have.get(key), p = student.safeParse({ ...row, section: row.section || '-' });
+      const twice = seen.has(key); seen.add(key);
+      const why = !row.roll_no ? 'The roll number is empty.' : !p.success ? p.error.issues[0].message : twice ? 'This roll number is in the file twice.' : old && !sameName(old, row.name) ? `This roll number already belongs to ${old}.` : null;
+      return { line: r.line, ...row, said, exists: !!old && !why, needsSection: !row.section, problem: why ?? (old ? null : !row.section ? (said ? `The file says "${said}", which is not one of your sections.` : 'The file does not say the section.') : null) };
     });
     return { data: { rows }, at: Date.now() };
   } catch (e) { return { error: message(e), at: Date.now() }; }

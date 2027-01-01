@@ -25,7 +25,7 @@ test('setup: year, section, student import with an error, logins', async () => {
   await admin.goto('/admin/students');
   const file = (rows: string) => ({ name: 's.csv', mimeType: 'text/csv', buffer: Buffer.from(`Roll number,Name,Section\n${rows}`) });
   await admin.getByLabel('Student file').setInputFiles(file('1,Asha K,PCMB-A\n2,Bharath N,Wrong'));
-  await expect(admin.getByText('1 of 2 rows have a problem')).toBeVisible();
+  await expect(admin.getByText('1 of 2 students cannot be added yet')).toBeVisible(); await expect(admin.getByText('The file says "Wrong", which is not one of your sections. (1 student)')).toBeVisible();
   await admin.getByLabel('Student file').setInputFiles(file('1,Asha K,PCMB-A\n2,Bharath N,PCMB-A\n3,Chaya R,PCMB-A'));
   await press('Add 3 students');
   await expect(admin.getByRole('heading', { name: '3 students' })).toBeVisible();
@@ -107,9 +107,13 @@ test('students, staff and sections can be added and edited after the first setup
   // A PDF list without a section column
   const maker = await admin.context().newPage(); await maker.setContent('<h3>Admission list</h3><table style="width:100%"><tr><th align=left>Sl No<th align=left>Name of the student<th align=left>Reg No</tr><tr><td>1<td>Eshwar Bhat<td>26SC-05</tr><tr><td>2<td>Fathima Begum S<td>26SC-06</tr></table>');
   const list = { name: 'list.pdf', mimeType: 'application/pdf', buffer: await maker.pdf() }; await maker.close();
-  await admin.getByLabel('Student file').setInputFiles(list); await expect(admin.getByText('The file does not say the section. Choose it above.').first()).toBeVisible();
-  await admin.getByLabel('Section, if the file does not say it').selectOption('PCMB-A'); await press('Add 2 students');
+  await admin.getByLabel('Student file').setInputFiles(list); await press('Add 2 students'); // one section only, so it is that one
   await expect(admin.getByRole('heading', { name: '6 students' })).toBeVisible(); await expect(admin.getByRole('row', { name: /26SC-06 Fathima Begum S PCMB-A/ })).toBeVisible();
+  // An unknown section for everyone is settled on the page; students who are there already are skipped
+  await admin.getByLabel('Student file').setInputFiles({ name: 'more.csv', mimeType: 'text/csv', buffer: Buffer.from('Reg No,Student Name,Class\n26 SC 07,Gagan P,II PU Science\n26SC-06,Fathima Begum,II PU Science\n26SC-05,Another Person,II PU Science') });
+  await expect(admin.getByText('1 student is already in the software and will be skipped')).toBeVisible(); await expect(admin.getByText('This roll number already belongs to Eshwar Bhat. (1 student)')).toBeVisible();
+  await admin.getByLabel('Section for these students').selectOption('PCMB-A'); await press('Add 1 student and leave out the other 1');
+  await expect(admin.getByRole('heading', { name: '7 students' })).toBeVisible();
   await admin.goto('/students'); await admin.getByRole('link', { name: 'Edit Deepa S' }).click();
   await admin.getByLabel('Name', { exact: true }).fill('Deepa Shet'); await press('Save changes'); await expect(admin.getByRole('heading', { name: 'Edit Deepa Shet' })).toBeVisible();
   await admin.goto('/admin/sections'); const sec = admin.locator('details', { hasText: 'PCMB-A' }).last(); await sec.getByText('Edit').click(); await sec.getByLabel('Name').fill('PCMB-One'); await admin.getByRole('button', { name: 'Save changes' }).last().click();
