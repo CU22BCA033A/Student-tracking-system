@@ -280,6 +280,15 @@ const nameWords = (s: string) => s.toLowerCase().replace(/[^\p{L}\s]/gu, ' ').sp
 export const sameName = (a: string, b: string) => { const x = nameWords(a), y = new Set(nameWords(b)); return !x.length || !y.size || x.some((w) => w.length > 2 && y.has(w)) || x.join('') === [...y].join(''); };
 export const nameKey = (s: string) => nameWords(s).sort().join(' ');
 
+/** Columns that can hold marks: mostly numbers, and not the roll number, name, rank, total and so on. */
+export function markColumns(sheet: Sheet): number[] {
+  const list = sheet.columns.map((_, i) => i).filter((i) => {
+    if ([sheet.roll, sheet.name, sheet.section, sheet.total].includes(i)) return false;
+    const { label } = sheet.columns[i], given = sheet.rows.map((r) => cleanMark(r.cells[i] ?? '')).filter(Boolean);
+    return given.length > 0 && given.filter((v) => isNumber(v) || v === 'AB').length >= given.length / 2 && (subjectsIn(label).length > 0 || roleOf(label) == null);
+  });
+  return [...new Set([...list, ...sheet.subjects.map((s) => s.col)])].sort((a, b) => a - b);
+}
 export type Person = { id: string; roll: string; name: string; section: string; section_id: string };
 export type MarkCol = { key: string; label: string; code: string; col: number; max: number | null; min: number };
 export type Match = { line: number; roll: string; name: string; student: Person | null; out: boolean; cells: string[]; problems: string[]; checks: string[]; status: 'present' | 'absent' | null };

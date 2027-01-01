@@ -74,6 +74,12 @@ test('marks import: a bad row saves nothing, a good file saves all', async () =>
   await expect(admin.getByRole('button', { name: /^Save marks/ })).toBeDisabled();
   await input.setInputFiles(file('01,40\n2,30\n3,AB')); await press('Save marks for 3 students');
   await expect(admin.getByRole('heading', { level: 1 })).toContainText('average 70%'); // (40 + 30) / 2 of 50; the absent student is left out
+  // The sheet has a subject that the test lacks: it is offered, never dropped in silence. Only marks columns can be chosen
+  await admin.goto(`${url}/import`); await input.setInputFiles({ name: 'm.csv', mimeType: 'text/csv', buffer: Buffer.from('Sl No,Roll,Name,PHY,CHEM,Rank\n1,1,Asha K,40,31,1\n2,2,Bharath N,30,22,2\n3,3,Chaya R,AB,AB,') });
+  await expect(admin.getByText('First marks: 40, 30, AB')).toBeVisible(); await admin.getByRole('button', { name: 'Change the column for Physics' }).click();
+  expect(await admin.getByLabel('Column for Physics').locator('option').allTextContents()).toEqual(['No Physics marks in this file', 'PHY (first marks: 40, 30, AB)', 'CHEM (first marks: 31, 22, AB)']);
+  await press('Add Chemistry to this test'); await expect(admin.getByText('First marks: 31, 22, AB', { exact: true })).toBeVisible(); await press('Save marks for 3 students');
+  await expect(admin).toHaveURL(url); await admin.goto(`${url}/marks`); await expect(admin.getByLabel('Asha K, Chemistry')).toHaveValue('31'); await expect(admin.getByLabel('Bharath N, Physics')).toHaveValue('30');
   const r = await admin.request.get(`${url}/export`); expect(r.status()).toBe(200); expect((await r.body()).subarray(0, 2).toString()).toBe('PK');
 });
 test('a new test is made from a PDF result sheet, with the exact marks and the date', async ({ browser }) => {
