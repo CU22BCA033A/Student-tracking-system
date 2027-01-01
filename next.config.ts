@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 const config: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ['exceljs', 'sharp'],
+  serverExternalPackages: ['exceljs', 'sharp', 'unpdf'],
   experimental: { serverActions: { bodySizeLimit: '4mb' } },
   async headers() {
     return [{ source: '/:path*', headers: [

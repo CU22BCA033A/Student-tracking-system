@@ -2,8 +2,15 @@
 import { useState } from 'react';
 import { createTest } from '@/actions/tests';
 import { ActionForm } from './form';
-type Pattern = { exam_code: string; duration_min: number; sections: { subject: string; kind: string; count: number; marks: number; negative: number }[] };
-export function NewTest({ sections, patterns, subjects, templates, today }: { sections: { id: string; name: string }[]; patterns: Pattern[]; subjects: { code: string; name: string; board: number }[]; templates: { id: string; name: string }[]; today: string }) {
+import { ResultUpload, type Pattern } from './result-upload';
+type Props = { sections: { id: string; name: string }[]; patterns: Pattern[]; subjects: { code: string; name: string; board: number }[]; templates: { id: string; name: string }[]; today: string };
+/** Two ways to begin: a finished result sheet, or setting the test up by hand. */
+export function NewTest(props: Props) {
+  const [read, setRead] = useState(false);
+  return <div className="grid gap-10"><ResultUpload subjects={props.subjects} patterns={props.patterns} today={props.today} onRead={setRead} />
+    {!read && <section className="rule"><h2 className="mb-4">No result sheet? Set up the test and type the marks</h2><ByHand {...props} /></section>}</div>;
+}
+function ByHand({ sections, patterns, subjects, templates, today }: Props) {
   const [exam, setExam] = useState('NEET'), [level, setLevel] = useState('responses'), [kind, setKind] = useState('chapter'), [tpl, setTpl] = useState('');
   const p = patterns.find((x) => x.exam_code === exam)!, rule = p.sections[0];
   const list = subjects.filter((s) => p.sections.some((x) => x.subject === s.code));

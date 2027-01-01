@@ -8,6 +8,15 @@ test('a lecturer sees only their own subject', async ({ browser }) => {
   const subjects = await p.locator('[name=subject] option').allTextContents(); expect(subjects).toEqual(['Physics']);
   for (const x of ['/admin/staff', '/accuracy', '/messages']) { await p.goto(x); await expect(p).not.toHaveURL(new RegExp(x)); }
 });
+test('a lecturer who uploads a whole sheet saves only the subject they teach', async ({ browser }) => {
+  const p = await enter(browser, 'physics@sahyadri-demo.demo.local'), name = `NEET sheet ${Date.now()}`;
+  await p.goto('/tests/new'); await p.getByLabel('Upload the result sheet').setInputFiles({ name: 'sheet.csv', mimeType: 'text/csv', buffer: Buffer.from(`${name}\nDate: 11/12/2026\nRoll No,PHY (100),CHE (100)\n1001,61,72\n1002,AB,AB\n`) });
+  await expect(p.getByText('You can save marks only for the subjects that you teach')).toBeVisible(); await expect(p.getByLabel('Column for Chemistry')).toHaveCount(0);
+  await p.getByRole('button', { name: 'Create test and save marks for 2 students' }).click(); await expect(p).toHaveURL(/tests\/[0-9a-f-]{36}$/); const url = p.url();
+  await expect(p.getByRole('heading', { level: 1 })).toContainText('average 61%');
+  const admin = await enter(browser, 'admin@sahyadri-demo.demo.local'); await admin.goto(`${url}/marks`);
+  await expect(admin.getByLabel(/Chemistry/)).toHaveCount(0); await admin.goto(`${url}/edit`); admin.on('dialog', (d) => d.accept()); await admin.getByRole('button', { name: 'Delete', exact: true }).click(); await expect(admin).toHaveURL(/tests$/);
+});
 test('a parent sees their child only, in Kannada or English', async ({ browser }) => {
   const p = await enter(browser, 'sahyadri-demo-p1001', undefined, { viewport: { width: 360, height: 740 } });
   await expect(p.getByRole('heading', { name: 'How things are going' })).toBeVisible();

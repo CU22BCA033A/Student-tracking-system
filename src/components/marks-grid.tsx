@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { saveMarks } from '@/actions/tests';
 import { isAbsent, parseAnswers, parseMark } from '@/engine/answers';
 
-export type Col = { id: string; label: string; group: string; max?: number; min?: number; questions?: { no: number; kind: 'mcq' | 'num' }[] };
+export type Col = { id: string; code?: string; label: string; group: string; max?: number; min?: number; questions?: { no: number; kind: 'mcq' | 'num' }[] };
 export type GridRow = { id: string; roll: string; name: string; section: string; cells: string[] };
 type Status = { kind: 'idle' | 'saving' | 'saved' | 'error'; text: string };
 

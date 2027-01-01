@@ -1,13 +1,22 @@
 # Guide for lecturers
 
 **After a test**
+**Quickest: you already have the result sheet.** Tests → New test → **Choose File** (PDF, Excel or CSV, in any layout).
+
+- The software finds the roll numbers, names, subjects (PHY or Physics, CHE, MAT, BIO, Botany + Zoology), marks, absent students and the date, and shows them to you.
+- Enter the maximum marks if the sheet does not show them. Settle any row it is not sure about: choose the student, correct a mark or leave the row out.
+- Press **Create test and save marks**. Nothing is saved before that. An empty or dashed mark is never saved as zero.
+- A photo or scan inside a PDF cannot be read, because numbers could be read wrongly. Use the Excel file, or a PDF saved from Excel, Word or the result software.
+
+**Without a result sheet:**
+
 1. **Tests → New test.** Give it a name, the sections, and what you will enter:
    - *Total marks:* quickest; shows trends.
    - *Marks for each chapter:* also shows weak chapters.
    - *Each answer:* shows why marks are lost. Best with an OMR file.
 2. For answers, paste the key, such as `ABCDDC`. Tag many questions at once: `1-15` → chapter → difficulty → Apply → Save.
 3. **Enter marks.** Type and press Enter to go down. Copy and paste from Excel works. Type `AB` for an absent student. Leave a cell empty if you do not have the mark yet; it is never counted as zero. Entries save by themselves.
-4. Or choose **Import a file** (Excel or CSV with a heading row). If any row has a problem, nothing is saved until you fix it.
+4. Or choose **Import a file** (PDF, Excel or CSV). If any row has a problem, nothing is saved until you fix it.
 5. Check the report. If many strong students chose the same "wrong" option, check the key. Correcting it recalculates everything.
 6. **Set up and corrections → Release results** when students and parents may see them.
 

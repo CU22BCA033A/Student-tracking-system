@@ -1,24 +1,28 @@
 import ExcelJS from 'exceljs';
-/** Reads the first sheet of an .xlsx, or a CSV/TSV, as rows of text. */
-export async function readSheet(file: File): Promise<string[][]> {
-  if (file.size > 3 * 1024 * 1024) throw new Error('The file must be 3 MB or smaller.');
+/** Every sheet of an .xlsx, or a CSV/TSV, as rows of text. */
+export async function readSheets(file: File): Promise<{ name: string; rows: string[][] }[]> {
+  if (file.size > 3.5 * 1024 * 1024) throw new Error('The file must be 3.5 MB or smaller.');
   const buf = await file.arrayBuffer();
-  let rows: string[][];
-  if (/\.xlsx$/i.test(file.name)) {
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(buf).catch(() => { throw new Error('This Excel file could not be read. Save it again as .xlsx or CSV.'); });
-    rows = [];
-    wb.worksheets[0]?.eachRow({ includeEmpty: false }, (r) => {
+  if (/\.(csv|tsv|txt)$/i.test(file.name)) return [{ name: file.name, rows: parseDelimited(new TextDecoder().decode(buf)).filter((r) => r.some((c) => c.trim())) }];
+  if (!/\.xlsx$/i.test(file.name)) throw new Error('This kind of file cannot be read. Use Excel (.xlsx) or CSV. Older .xls files must be saved as .xlsx first.');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf).catch(() => { throw new Error('This Excel file could not be read. Save it again as .xlsx or CSV.'); });
+  return wb.worksheets.filter((w) => w.state === 'visible').map((w) => {
+    const rows: string[][] = [];
+    w.eachRow({ includeEmpty: false }, (r) => {
       const row: string[] = [];
       for (let i = 1; i <= Math.min(r.cellCount, 400); i++) {
         const v = r.getCell(i).value;
-        row.push(v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'object' && v && 'result' in v ? String(v.result ?? '') : r.getCell(i).text?.trim() ?? '');
+        row.push(v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'object' && v && 'result' in v ? (v.result as unknown) instanceof Date ? (v.result as unknown as Date).toISOString().slice(0, 10) : String(v.result ?? '') : r.getCell(i).text?.trim() ?? '');
       }
-      rows.push(row);
+      if (row.some((c) => c.trim())) rows.push(row);
     });
-  } else if (/\.(csv|tsv|txt)$/i.test(file.name)) rows = parseDelimited(new TextDecoder().decode(buf));
-  else throw new Error('Use an .xlsx or .csv file. Older .xls files must be saved as .xlsx first.');
-  rows = rows.filter((r) => r.some((c) => c.trim()));
+    return { name: w.name, rows };
+  });
+}
+/** The first sheet only, with its heading row first. */
+export async function readSheet(file: File): Promise<string[][]> {
+  const rows = (await readSheets(file))[0]?.rows ?? [];
   if (rows.length < 2) throw new Error('The file needs a heading row and at least one row below it.');
   if (rows.length > 1001) throw new Error('Import at most 1,000 rows at a time.');
   return rows;

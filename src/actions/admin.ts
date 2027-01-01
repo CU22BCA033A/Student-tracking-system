@@ -87,6 +87,20 @@ export const saveSection = act(async (f) => {
   refresh();
   return { ok: `${d.name} added.` };
 });
+export const updateSection = act(async (f) => {
+  const id = uuid.parse(f.get('id')), d = z.object({ name: text('Section name', 30), class_year: z.coerce.number().int().min(1).max(2), stream: z.enum(['PCMB', 'PCMC']) }).parse(Object.fromEntries(f));
+  const students = await admin(async (tx, s) => { const r = await tx`update sections set ${tx(d)} where id = ${id} returning id`; if (!r.length) throw new Problem('This section was not found.'); await audit(tx, s, 'section.changed', { id, ...d }); return (await tx`select id from students where section_id = ${id}`).map((x) => x.id as string); });
+  if (students.length) await recomputeStudents(root(), (await requireUser()).college.id, students);
+  refresh();
+  return { ok: 'Saved.' };
+});
+export const updateYear = act(async (f) => {
+  const id = uuid.parse(f.get('id')), d = z.object({ name: text('Name', 30), starts_on: date, ends_on: date }).parse(Object.fromEntries(f));
+  if (d.ends_on <= d.starts_on) throw new Problem('The year must end after it starts.');
+  await admin(async (tx, s) => { await tx`update academic_years set ${tx(d)} where id = ${id}`; await audit(tx, s, 'year.changed', { id, ...d }); });
+  refresh();
+  return { ok: 'Saved.' };
+});
 export const removeSection = act(async (f) => {
   await admin(async (tx) => { if ((await tx`select 1 from students where section_id = ${uuid.parse(f.get('id'))} limit 1`).length) throw new Problem('Move the students out of this section first.'); await tx`delete from sections where id = ${String(f.get('id'))}`; });
   refresh();
@@ -102,12 +116,12 @@ export const addStaff = act(async (f) => {
   return { ok: `${d.name} can sign in now.`, data: { credentials: [{ name: d.name, login: d.email, password: pw }] } };
 });
 export const updateStaff = act(async (f) => {
-  const id = uuid.parse(f.get('id'));
+  const id = uuid.parse(f.get('id')), d = z.object({ name: text('Name'), email: z.email('Enter a valid email.').trim().toLowerCase(), phone: z.string().trim().max(20) }).parse(Object.fromEntries(f));
   const roles = z.array(z.enum(['admin', 'principal', 'lecturer', 'mentor'])).min(1, 'Choose at least one role.').parse(f.getAll('roles'));
   await admin(async (tx, s) => {
     const active = f.get('active') === 'on';
     if (id === s.userId && (!active || !roles.includes('admin'))) throw new Problem('You cannot remove your own admin access. Ask another admin.');
-    await tx`update users set roles = ${roles}, active = ${active} where id = ${id}`;
+    await tx`update users set name = ${d.name}, login = ${d.email}, email = ${d.email}, phone = ${d.phone || null}, roles = ${roles}, active = ${active} where id = ${id} and roles && '{admin,principal,lecturer,mentor}'`;
     await audit(tx, s, 'staff.changed', { id, roles, active });
   });
   refresh();
@@ -202,7 +216,7 @@ export async function importStudents(_: State<any>, f: FormData): Promise<State<
 export const updateStudent = act(async (f) => {
   const id = uuid.parse(f.get('id'));
   const d = z.object({ name: text('Name'), roll_no: text('Roll number', 20), section_id: uuid, extra_time_pct: z.coerce.number().int().min(0).max(100) }).parse(Object.fromEntries(f));
-  await admin(async (tx, s) => { await tx`update students set ${tx({ ...d, extra_biology: f.get('extra_biology') === 'on', active: f.get('active') === 'on' })} where id = ${id}`; await audit(tx, s, 'student.changed', { id }); });
+  await admin(async (tx, s) => { await tx`update students set ${tx({ ...d, extra_biology: f.get('extra_biology') === 'on', active: f.get('active') === 'on' })} where id = ${id}`; await tx`update users set name = ${d.name} where id = (select user_id from students where id = ${id})`; await audit(tx, s, 'student.changed', { id }); });
   await recomputeStudents(root(), (await requireUser()).college.id, [id]);
   refresh();
   return { ok: 'Saved.' };

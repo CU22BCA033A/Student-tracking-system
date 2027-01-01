@@ -15,7 +15,7 @@ export async function loadGrid(s: CollegeSession, id: string) {
     const negative = test.exam_code === 'NEET' || test.exam_code === 'JEE_MAIN';
     const cols: Col[] = qs.length
       ? [...new Set(qs.map((q) => q.subject_code as string))].filter(ok).map((c) => ({ id: c, label: SUBJECT[c].name, group: '', questions: qs.filter((q) => q.subject_code === c).map((q) => ({ no: q.no, kind: q.kind })) }))
-      : parts.filter((p) => ok(p.subject_code)).map((p) => ({ id: p.id, label: p.label, group: p.label === SUBJECT[p.subject_code].name ? '' : SUBJECT[p.subject_code].name, max: p.max_marks, min: negative && p.component === 'theory' ? -Math.ceil(p.max_marks / 4) : 0 }));
+      : parts.filter((p) => ok(p.subject_code)).map((p) => ({ id: p.id, code: p.subject_code as string, label: p.label, group: p.label === SUBJECT[p.subject_code].name ? '' : SUBJECT[p.subject_code].name, max: p.max_marks, min: negative && p.component === 'theory' ? -Math.ceil(p.max_marks / 4) : 0 }));
     const students = await tx`select s.id, s.roll_no, s.name, c.name as section, e.status from students s join sections c on c.id = s.section_id join test_sections ts on ts.section_id = s.section_id and ts.test_id = ${id} left join test_entries e on e.student_id = s.id and e.test_id = ${id} where s.active order by c.name, s.roll_no`;
     const answers = new Map((await tx`select * from responses where test_id = ${id}`).map((r) => [`${r.student_id}|${r.subject_code}`, r.answers]));
     const marks = new Map((await tx`select m.* from part_marks m join test_parts p on p.id = m.part_id where p.test_id = ${id}`).map((r) => [`${r.student_id}|${r.part_id}`, r.marks]));

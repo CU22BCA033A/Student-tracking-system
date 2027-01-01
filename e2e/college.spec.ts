@@ -21,7 +21,7 @@ test('a college registers, waits, and is approved', async ({ browser }) => {
 test('setup: year, section, student import with an error, logins', async () => {
   await admin.goto('/admin/sections'); await press('Save year'); await expect(admin.getByRole('heading', { name: /Current year/ })).toBeVisible();
   await admin.locator('[name=name]').last().fill('PCMB-A'); await admin.locator('[name=class_year]').selectOption('2'); await press('Add section');
-  await expect(admin.getByRole('cell', { name: 'PCMB-A' })).toBeVisible();
+  await expect(admin.getByText('PCMB-A').first()).toBeVisible();
   await admin.goto('/admin/students');
   const file = (rows: string) => ({ name: 's.csv', mimeType: 'text/csv', buffer: Buffer.from(`Roll number,Name,Section\n${rows}`) });
   await admin.getByLabel('Student file').setInputFiles(file('1,Asha K,PCMB-A\n2,Bharath N,Wrong'));
@@ -68,11 +68,48 @@ test('marks import: a bad row saves nothing, a good file saves all', async () =>
   await admin.locator('[name=name]').fill('Totals test'); await admin.getByText('Fastest. Shows trends').click(); await admin.getByLabel('Physics').fill('50'); await press('Continue'); await expect(admin).toHaveURL(/edit/);
   const url = admin.url().replace('/edit', ''), file = (rows: string) => ({ name: 'm.csv', mimeType: 'text/csv', buffer: Buffer.from(`Roll,Physics\n${rows}`) });
   await admin.goto(`${url}/import`);
-  await admin.getByLabel('Marks file').setInputFiles(file('1,40\n2,60\n3,AB'));
-  await expect(admin.getByRole('heading', { name: '1 of 3 rows have a problem' })).toBeVisible(); await expect(admin.getByRole('button', { name: /^Save \d/ })).toHaveCount(0);
-  await admin.getByLabel('Marks file').setInputFiles(file('1,40\n2,30\n3,AB')); await press('Save 3 students');
+  const input = admin.getByLabel('Upload the result sheet');
+  await input.setInputFiles(file('1,40\n2,60\n3,AB'));
+  await expect(admin.getByRole('heading', { name: '1 of 3 rows need your decision' })).toBeVisible(); await expect(admin.getByText('Physics: 60 is more than the maximum 50')).toBeVisible();
+  await expect(admin.getByRole('button', { name: /^Save marks/ })).toBeDisabled();
+  await input.setInputFiles(file('01,40\n2,30\n3,AB')); await press('Save marks for 3 students');
   await expect(admin.getByRole('heading', { level: 1 })).toContainText('average 70%'); // (40 + 30) / 2 of 50; the absent student is left out
   const r = await admin.request.get(`${url}/export`); expect(r.status()).toBe(200); expect((await r.body()).subarray(0, 2).toString()).toBe('PK');
+});
+test('a new test is made from a PDF result sheet, with the exact marks and the date', async ({ browser }) => {
+  const maker = await browser.newPage(), pdf = async (rows: string) => { await maker.setContent(`<h3>Example College</h3><p>JEE Mock Test 7 &nbsp; Date: 05-01-2026</p><table style="width:100%;text-align:center"><tr><th>Sl<th>Student<th>CHE<th>MATHS<th>PHY<th>Total<th>Roll No</tr>${rows}</table><p>Class average 50</p>`); return { name: 'result.pdf', mimeType: 'application/pdf', buffer: await maker.pdf() }; };
+  await admin.goto('/tests/new');
+  const input = admin.getByLabel('Upload the result sheet');
+  await input.setInputFiles(await pdf('<tr><td>1<td>Bharath N<td>-4<td>51<td>67<td>114<td>02</tr><tr><td>2<td>Asha K<td>72.5<td>88<td>91<td>250<td>01</tr><tr><td>3<td>Chaya R<td>AB<td>AB<td>AB<td>AB<td>03</tr><tr><td>4<td>Someone Else<td>10<td>10<td>10<td>30<td>77</tr>'));
+  await expect(admin.getByText('Date in the file: 5 January 2026')).toBeVisible();
+  await expect(admin.getByLabel('Test name').first()).toHaveValue('JEE Mock Test 7'); await expect(admin.getByLabel('Date held')).toHaveValue('2026-01-05'); await expect(admin.getByLabel('Pattern')).toHaveValue('JEE_MAIN');
+  const save = admin.getByRole('button', { name: /^Create test and save marks/ });
+  await expect(save).toBeDisabled(); // the maximum is not in the file, and one row has no student
+  for (const x of ['Physics', 'Chemistry', 'Mathematics']) await admin.getByLabel(`Maximum marks for ${x}`).fill('100');
+  await expect(save).toBeDisabled(); await press('Leave this row out');
+  await expect(admin.getByText('1 to check')).toBeVisible(); // 72.5 + 88 + 91 is 251.5, not 250
+  await expect(admin.getByText('The marks add up to 251.5, but the total in the file is 250')).toBeVisible();
+  await admin.getByLabel(/I have compared these rows/).check(); await save.click();
+  await expect(admin).toHaveURL(/tests\/[0-9a-f-]{36}$/);
+  const url = admin.url(); await admin.goto(`${url}/marks`);
+  for (const [k, v] of Object.entries({ 'Asha K, Physics': '91', 'Asha K, Chemistry': '72.5', 'Asha K, Mathematics': '88', 'Bharath N, Physics': '67', 'Bharath N, Chemistry': '-4', 'Bharath N, Mathematics': '51', 'Chaya R, Physics': 'AB' })) await expect(admin.getByLabel(k)).toHaveValue(v);
+  await admin.goto('/tests'); await expect(admin.getByRole('row', { name: /JEE Mock Test 7/ })).toContainText('5 Jan');
+  // The same sheet a second time is refused
+  await admin.goto('/tests/new'); await input.setInputFiles(await pdf('<tr><td>1<td>Bharath N<td>-4<td>51<td>67<td>114<td>02</tr><tr><td>2<td>Asha K<td>72<td>88<td>91<td>251<td>01</tr>'));
+  for (const x of ['Physics', 'Chemistry', 'Mathematics']) await admin.getByLabel(`Maximum marks for ${x}`).fill('100');
+  await save.click(); await expect(admin.getByText('There is already a test with this name on this date')).toBeVisible();
+  await maker.close();
+});
+test('students, staff and sections can be added and edited after the first setup', async () => {
+  await admin.goto('/students'); await admin.getByRole('link', { name: 'Add a student' }).click();
+  const add = admin.locator('#add'); await add.getByLabel('Name').fill('Deepa S'); await add.getByLabel('Roll number').fill('4'); await add.getByRole('button', { name: 'Add student' }).click();
+  await expect(admin.getByRole('heading', { name: '4 students' })).toBeVisible(); await expect(add.getByRole('button', { name: 'Add student' })).toBeVisible();
+  await admin.goto('/students'); await admin.getByRole('link', { name: 'Edit Deepa S' }).click();
+  await admin.getByLabel('Name', { exact: true }).fill('Deepa Shet'); await press('Save changes'); await expect(admin.getByRole('heading', { name: 'Edit Deepa Shet' })).toBeVisible();
+  await admin.goto('/admin/sections'); const sec = admin.locator('details', { hasText: 'PCMB-A' }).last(); await sec.getByText('Edit').click(); await sec.getByLabel('Name').fill('PCMB-One'); await admin.getByRole('button', { name: 'Save changes' }).last().click();
+  await expect(admin.getByText('PCMB-One').first()).toBeVisible();
+  await admin.goto('/admin/staff'); const me = admin.locator('#all details').first(); await me.getByText('Edit').click(); await me.getByLabel('Name').fill('Head Office'); await me.getByRole('button', { name: 'Save changes' }).click();
+  await expect(admin.locator('#all').getByText('Head Office').first()).toBeVisible();
 });
 test('a student takes an online test, loses the connection, and nothing is lost', async ({ browser }) => {
   await admin.goto('/tests/new');
