@@ -53,6 +53,17 @@ test('the college page no longer asks for calculation numbers', async ({ browser
   await p.goto('/admin/college'); await expect(p.getByText('There is nothing to set up')).toBeVisible(); await expect(p.getByText(/Half-life/)).toHaveCount(0);
   await p.goto('/admin/rules'); await expect(p.getByRole('heading', { name: 'The standard rules are in use' })).toBeVisible();
 });
+test('a JEE test takes whole-subject marks, and never practical marks', async ({ browser }) => {
+  const p = await enter(browser, at('admin'));
+  await p.goto('/tests/new'); await ready(p); await p.getByLabel('Test name').fill('JEE whole subjects'); await p.getByLabel('PCMCs-A').check();
+  await p.getByLabel(/Marks for each chapter/).check(); await p.getByLabel('Pattern').selectOption('JEE_MAIN'); await p.getByLabel('Type of test').selectOption('full');
+  await p.getByRole('button', { name: 'Continue' }).click(); await expect(p).toHaveURL(/edit/); await ready(p);
+  await expect(p.getByText('Practical or internal marks')).toHaveCount(0); await expect(p.getByRole('button', { name: 'Add Biology' })).toHaveCount(0);
+  for (const x of ['Physics', 'Chemistry']) { await p.getByRole('button', { name: `Add ${x}` }).click(); await expect(p.getByRole('button', { name: `Add ${x}` })).toHaveCount(0); }
+  await expect(p.getByText('Mathematics is part of JEE Main but not in this test yet')).toBeVisible(); await p.getByRole('button', { name: 'Add Mathematics' }).click(); await expect(p.getByText('not in this test yet')).toHaveCount(0);
+  await p.getByRole('link', { name: 'Enter marks' }).click(); await ready(p); await expect(p.locator('thead th')).toHaveText(['Student', 'Physicsout of 100', 'Chemistryout of 100', 'Mathematicsout of 100', 'Status']);
+  const [table, box] = [await p.locator('main table').boundingBox(), await p.locator('main').boundingBox()]; expect(table!.width).toBeGreaterThan(box!.width * 0.9);
+});
 const PAGES: [string, string[]][] = [[at('admin'), ['/home', '/students', '/tests', '/tests/new', '/chapters', '/groups', '/materials']], [at('admin'), ['/support', '/dashboards', '/admin/staff', '/admin/college', '/messages']], ['sahyadri-demo-1001', ['/home', '/tests', '/plan', '/mistakes', '/materials', '/calendar']], ['sahyadri-demo-p1001', ['/home', '/calendar']]];
 for (const theme of ['light', 'dark'] as const) for (const [who, paths] of PAGES) test(`no serious accessibility faults: ${theme}, ${who.split('@')[0]}, ${paths[0]}`, async ({ browser }) => {
   const faults: string[] = [], p = await enter(browser, who, undefined, { colorScheme: theme });

@@ -23,14 +23,14 @@ export function toRow(id: string, cells: string[], cols: Col[]) {
 const Line = memo(function Line({ row, r, cols, cells }: { row: GridRow; r: number; cols: Col[]; cells: string[] }) {
   const absent = cells.some(isAbsent);
   return <tr className={absent ? 'text-soft' : ''}>
-    <th scope="row" className="sticky left-0 z-[1] border-b border-line bg-surface px-2 py-0 text-left font-normal"><span className="inline-block w-16 text-soft">{row.roll}</span><span className="inline-block w-36 truncate align-bottom">{row.name}</span></th>
+    <th scope="row" className="sticky left-0 z-[1] border-b border-line bg-surface px-3 py-0 text-left font-normal"><span className="flex items-center gap-3"><span className="w-12 shrink-0 truncate text-soft sm:w-16" title={row.roll}>{row.roll}</span><span className="w-28 truncate sm:w-auto sm:max-w-72" title={row.name}>{row.name}</span></span></th>
     {cols.map((c, i) => {
       const problem = cellProblem(cells[i], c), short = c.questions && cells[i].trim() && !absent && !problem ? parseAnswers(cells[i], c.questions).given : null;
       return <td key={c.id} className="border-b border-l border-line p-0" title={problem ?? undefined}><input data-r={r} data-c={i} value={cells[i]} readOnly={false} onChange={() => {}} aria-label={`${row.name}, ${c.label}`} aria-invalid={!!problem} autoComplete="off" spellCheck={false}
-        className={`!min-h-8 !rounded-none !border-0 !px-2 !py-0 ${c.questions ? 'min-w-[26rem] font-mono text-sm uppercase tracking-wider' : 'min-w-20 text-right'} ${problem ? '!bg-act-soft outline-2 -outline-offset-2 outline-bad' : ''}`} />
+        className={`!min-h-10 !rounded-none !border-0 !bg-transparent !px-3 !py-0 focus-visible:!outline-offset-[-3px] ${c.questions ? 'min-w-[26rem] font-mono text-sm uppercase tracking-wider' : 'min-w-20 text-right tabular-nums'} ${problem ? '!bg-act-soft outline-2 -outline-offset-2 outline-bad' : ''}`} />
         {(problem || (short != null && short < c.questions!.length)) && <small className={`block px-2 pb-1 text-xs ${problem ? 'text-bad' : 'text-soft'}`}>{problem ?? `${short} of ${c.questions!.length}; the rest count as blank`}</small>}</td>;
     })}
-    <td className="border-b border-l border-line px-2 text-sm">{absent ? 'Absent' : cells.every((x) => !x.trim()) ? '' : cells.some((x) => !x.trim()) ? 'Part entered' : '✓'}</td>
+    <td className="border-b border-l border-line px-3 text-sm whitespace-nowrap text-soft">{absent ? 'Absent' : cells.every((x) => !x.trim()) ? 'Not entered' : cells.some((x) => !x.trim()) ? 'Part entered' : <span className="text-good">✓ Entered</span>}</td>
   </tr>;
 });
 
@@ -96,7 +96,7 @@ export function MarksGrid({ testId, cols, rows }: { testId: string; cols: Col[];
         else if (e.key === 'ArrowRight' && edge(true)) go(p.r, p.c + 1); else if (e.key === 'ArrowLeft' && edge(false)) go(p.r, p.c - 1);
         else if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); const b = undo.current.pop(); typing.current = ''; if (b) apply(b, false); }
       }}>
-      <table className="border-separate border-spacing-0"><thead className="sticky top-0 z-[2] bg-sunk text-sm"><tr><th className="sticky left-0 z-[2] bg-sunk px-2 py-1.5 text-left">Student</th>{cols.map((c) => <th key={c.id} className="max-w-40 border-l border-line px-2 py-1.5 text-left align-bottom font-semibold"><span className="block text-xs font-normal text-soft">{c.group}</span>{c.label}<span className="block font-normal text-soft">{c.questions ? `${c.questions.length} answers` : `out of ${c.max}`}</span></th>)}<th className="border-l border-line px-2">Status</th></tr></thead>
+      <table className="w-full border-separate border-spacing-0"><thead className="sticky top-0 z-[2] bg-sunk text-sm"><tr><th className="sticky left-0 z-[2] bg-sunk px-3 py-2 text-left align-bottom">Student</th>{cols.map((c) => <th key={c.id} className={`border-l border-line px-3 py-2 align-bottom font-semibold ${c.questions ? 'text-left' : 'text-right'}`}>{c.label !== c.group && <span className="block text-xs font-normal text-soft">{c.group}</span>}{c.label}<span className="block font-normal text-soft">{c.questions ? `${c.questions.length} answers` : `out of ${c.max}`}</span></th>)}<th className="w-32 border-l border-line px-3 py-2 text-left align-bottom">Status</th></tr></thead>
         <tbody>{rows.map((r, i) => <Line key={r.id} row={r} r={i} cols={cols} cells={data[i]} />)}</tbody></table>
     </div>
   </div>;

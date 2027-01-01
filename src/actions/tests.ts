@@ -107,11 +107,22 @@ export const pasteKey = act(async (f) => {
 });
 export const saveParts = act(async (f) => {
   const id = String(f.get('test_id'));
-  await editor(id, async (tx, s) => {
-    const chapters = f.getAll('chapters').map(String), max = z.coerce.number('Enter the maximum marks.').positive('Enter the maximum marks.').max(200).parse(f.get('max_marks'));
+  await editor(id, async (tx, s, t) => {
+    const chapters = f.getAll('chapters').map(String), whole = f.get('whole') as string | null, max = z.coerce.number('Enter the maximum marks.').positive('Enter the maximum marks.').max(400, 'Use 400 marks or fewer.').parse(f.get('max_marks'));
     const internal = f.get('internal') as string | null;
-    if (!chapters.length && !internal) throw new Problem('Choose at least one chapter.');
+    if (!chapters.length && !internal && !whole) throw new Problem('Choose at least one chapter.');
+    if (internal && t.exam_code !== 'BOARD') throw new Problem('Practical marks belong to the board exam only.');
+    const parts = await tx`select subject_code, chapter_id from test_parts where test_id = ${id} and component = 'theory'`;
+    // A subject is entered either as a whole or by chapter, so that no mark counts twice
+    if (whole && parts.some((p) => p.subject_code === whole)) throw new Problem('This subject is already in the test. Remove it first to change it.');
+    if (chapters.length && parts.some((p) => !p.chapter_id && chapters.some((c) => c.startsWith(`${p.subject_code}-`)))) throw new Problem('That subject is entered as a whole. Remove it first to enter marks by chapter.');
     const [{ n }] = await tx`select coalesce(max(seq), 0) as n from test_parts where test_id = ${id}`;
+    if (whole) {
+      const [x] = await tx`select code, name from subjects where code = ${whole}`;
+      if (!x) throw new Problem('Choose a subject.');
+      await tx`insert into test_parts ${tx({ college_id: s.college.id, test_id: id, subject_code: x.code, chapter_id: null, component: 'theory', label: x.name, max_marks: max, seq: n + 1 })}`;
+      return;
+    }
     const rows = internal
       ? [{ college_id: s.college.id, test_id: id, subject_code: internal, chapter_id: null, component: 'internal', label: internal === 'MAT' || internal.startsWith('LN') ? 'Internal' : 'Practical', max_marks: max, seq: n + 1 }]
       : (await tx`select id, name, subject_code from chapters where id in ${tx(chapters)} order by seq`).map((c, i) => ({ college_id: s.college.id, test_id: id, subject_code: c.subject_code, chapter_id: c.id, component: 'theory', label: c.name, max_marks: max, seq: n + 1 + i }));
