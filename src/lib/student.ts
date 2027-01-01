@@ -4,6 +4,7 @@ import type { CollegeSession } from './auth';
 import { average, scoreAnswer } from '@/engine/scoring';
 import { interpolateRank, expectedNoPenalty, expectedPerQuestion } from '@/engine/predict';
 import { studyNext, type Priority } from '@/engine/priority';
+import { targetFor, topicGaps, type Path, type TopicAnswer } from '@/engine/path';
 import { streamSubjects } from '@/engine/eligibility';
 import type { Cause } from '@/engine/mastery';
 import type { Band, Confidence } from '@/engine/types';
@@ -13,6 +14,9 @@ type R = Record<string, any>; // eslint-disable-line
 export type Chapter = { id: string; name: string; subject: string; classYear: number; unit: string; weight: number; band: Band; score: number | null; confidence: Confidence; questions: number; tests: number; accuracy: number | null; attemptRate: number | null; cause: Cause | null; causeEvidence: string | null; corrected: boolean };
 export type Point = { id: string; name: string; date: string; exam: string; absent: boolean; pct: Record<string, number>; avg: Record<string, number>; complete: boolean };
 export type Pred = { exam: string; year: number; low: number | null; high: number | null; max: number; confidence: Confidence; goal: number | null; detail: PredictionDetail; rank: { from: number; to: number; year: number; kind: string; verified: boolean; source: string } | null };
+export type PathRow = { subject_code: string; path: Path; reason: string; now: number | null; need: number | null; max: number | null; previous: Path | null; since: string };
+export type Gap = { topic: string; name: string; chapter: string; chapterName: string; subject: string; seen: number; right: number; missed: number };
+export type Material = { id: string; chapter_id: string; topic_id: string | null; level: 'basics' | 'practice' | 'challenge'; title: string; body: string | null; url: string | null };
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
@@ -27,7 +31,7 @@ export const ADVICE: Record<Cause, string> = {
 export async function loadStudent(tx: Tx, s: CollegeSession, id: string, wanted?: string, releasedOnly = false) {
   const [st] = await tx`select s.*, c.name as section, c.stream, c.class_year from students s join sections c on c.id = s.section_id where s.id = ${id}`;
   if (!st) return null;
-  const [exams, targets, predRows, mastery, chapterRows, prereq, weights, patterns, entries, results, avgs, responses, questions, ranks, dates, flags, interventions, notes, teach] = await Promise.all([
+  const [exams, targets, predRows, mastery, chapterRows, prereq, weights, patterns, entries, results, avgs, responses, questions, ranks, dates, flags, interventions, notes, teach, pathRows, topicRows, materials] = await Promise.all([
     tx`select * from exams order by sort`, tx`select * from student_targets where student_id = ${id}`,
     tx`select distinct on (exam_code) * from predictions where student_id = ${id} order by exam_code, made_on desc`,
     tx`select * from mastery where student_id = ${id}`, tx`select * from chapters order by subject_code, seq`, tx`select * from chapter_prerequisites`,
@@ -40,6 +44,8 @@ export async function loadStudent(tx: Tx, s: CollegeSession, id: string, wanted?
     tx`select i.*, c.name as chapter from interventions i join intervention_students x on x.intervention_id = i.id join chapters c on c.id = i.chapter_id where x.student_id = ${id} order by i.created_at desc`,
     tx`select n.*, u.name as author from mentor_notes n left join users u on u.id = n.author_id where n.student_id = ${id} order by n.created_at desc`,
     tx`select distinct subject_code from teaching_assignments where user_id = ${s.userId} and section_id = ${st.section_id}`,
+    tx`select * from student_paths where student_id = ${id}`, tx`select id, name, chapter_id from topics`,
+    tx`select id, chapter_id, topic_id, level, title, body, url from study_materials order by created_at`,
   ]);
   const own = st.user_id === s.userId;
   const subjects = streamSubjects(st.stream, st.extra_biology);
@@ -47,6 +53,8 @@ export async function loadStudent(tx: Tx, s: CollegeSession, id: string, wanted?
   const full = s.roles.some((r) => ['admin', 'principal', 'student', 'parent'].includes(r)) || predRows.length > 0;
   const visible = full ? subjects : subjects.filter((c) => teach.some((t) => t.subject_code === c));
 
+  const paths = new Map(pathRows.map((p) => [p.subject_code as string, p as unknown as PathRow]));
+  const pathOf = (sub: string): Path => paths.get(sub)?.path ?? 'start';
   const points: Point[] = entries.map((t) => {
     const rs = results.filter((r) => r.test_id === t.id), pct: Record<string, number> = {}, avg: Record<string, number> = {};
     for (const r of rs) pct[r.subject_code] = (100 * r.marks) / r.max_marks;
@@ -85,15 +93,21 @@ export async function loadStudent(tx: Tx, s: CollegeSession, id: string, wanted?
   const examDay = dates.find((d) => d.exam_code === exam.code)?.day as string | undefined;
   const daysLeft = examDay ? daysBetween(today(), examDay) : null;
   const marksOf = (sub: string) => exam.code === 'BOARD' ? { marks: 1, negative: 0 } : rule(sub);
-  const next: Priority[] = studyNext(chapters.map((c) => ({ id: c.id, name: c.name, subject: c.subject, expectedQuestions: c.weight, accuracy: c.score == null ? null : c.score / 100, attemptRate: c.attemptRate, ...marksOf(c.subject), cause: c.cause, requires: prereq.filter((p) => p.chapter_id === c.id).map((p) => p.requires_id as string) })), exam.short_name, daysLeft, s.college.settings, weightsVerified)
+  const next: Priority[] = studyNext(chapters.map((c) => ({ id: c.id, name: c.name, subject: c.subject, expectedQuestions: c.weight, accuracy: c.score == null ? null : c.score / 100, target: targetFor(pathOf(c.subject), c.score == null ? null : c.score / 100, s.college.settings.targetAccuracy), attemptRate: c.attemptRate, ...marksOf(c.subject), cause: c.cause, requires: prereq.filter((p) => p.chapter_id === c.id).map((p) => p.requires_id as string) })), exam.short_name, daysLeft, s.college.settings, weightsVerified)
     .map((p) => ({ ...p, reason: (exam.code === 'BOARD' ? p.reason.replace(/about (\d+) questions?/, 'about $1 marks').replace('less than 1 question', 'less than 1 mark') : p.reason).replace(/your accuracy/, own ? 'your accuracy' : 'accuracy') }));
 
+  // While working towards a pass, the subjects that need it come first
+  if (paths.get('ALL')?.path === 'pass') next.sort((a, b) => Number(pathOf(b.subject) === 'pass') - Number(pathOf(a.subject) === 'pass'));
   const shown = new Set(entries.map((t) => t.id));
   const byKey = new Map<string, R[]>();
   for (const q of questions) { const k = `${q.test_id}|${q.subject_code}`; (byKey.get(k) ?? byKey.set(k, []).get(k)!).push(q); }
   const level: Record<string, { n: number; correct: number }> = { easy: { n: 0, correct: 0 }, medium: { n: 0, correct: 0 }, hard: { n: 0, correct: 0 } };
+  const heldOn = new Map(entries.map((t) => [t.id as string, t.held_on as string])), topicAnswers: TopicAnswer[] = [], slips = { n: 0, marks: 0 };
   for (const r of responses) for (const q of byKey.get(`${r.test_id}|${r.subject_code}`) ?? []) {
-    const o = scoreAnswer(toQuestion(q), r.answers[q.no]).outcome;
+    const { outcome: o } = scoreAnswer(toQuestion(q), r.answers[q.no]);
+    const missed = o === 'wrong' ? q.marks + q.negative : o === 'blank' ? q.marks : 0;
+    if (q.topic_id && heldOn.has(r.test_id) && (missed || o === 'correct')) topicAnswers.push({ topic: q.topic_id, date: heldOn.get(r.test_id)!, correct: !missed, missed });
+    if (q.difficulty === 'easy' && o === 'wrong' && heldOn.has(r.test_id)) { slips.n++; slips.marks += missed; }
     if (q.difficulty && (o === 'correct' || o === 'wrong')) { level[q.difficulty].n++; if (o === 'correct') level[q.difficulty].correct++; }
   }
   const sheets = results.filter((r) => r.correct != null && shown.has(r.test_id));
@@ -105,7 +119,9 @@ export async function loadStudent(tx: Tx, s: CollegeSession, id: string, wanted?
     const mine = points.filter((p) => p.pct[sub] != null);
     return { subject: sub, pct: average(mine.slice(-5).map((p) => p.pct[sub])), avg: average(mine.slice(-5).map((p) => p.avg[sub])), n: Math.min(5, mine.length) };
   });
-  return { st, own, full, visible, exams, targets, preds, exam, year, pattern, chapters, weightsVerified, examDay, daysLeft, next, points, level, lost, kcetBlanks, balance, flags: (flags[0]?.reasons ?? []) as { kind: string; text: string }[], interventions, notes, dates, marksOf };
+  const T = new Map(topicRows.map((t) => [t.id as string, t])), C = new Map(chapterRows.map((c) => [c.id as string, c]));
+  const gaps: Gap[] = topicGaps(topicAnswers, (t) => pathOf(C.get(T.get(t)!.chapter_id)!.subject_code)).flatMap((g) => { const t = T.get(g.topic)!, c = C.get(t.chapter_id)!; return visible.includes(c.subject_code) ? [{ ...g, name: t.name, chapter: c.id, chapterName: c.name, subject: c.subject_code }] : []; });
+  return { paths, pathOf, gaps, slips, materials: materials as unknown as Material[], st, own, full, visible, exams, targets, preds, exam, year, pattern, chapters, weightsVerified, examDay, daysLeft, next, points, level, lost, kcetBlanks, balance, flags: (flags[0]?.reasons ?? []) as { kind: string; text: string }[], interventions, notes, dates, marksOf };
 }
 export type StudentView = NonNullable<Awaited<ReturnType<typeof loadStudent>>>;
 

@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { readTable, saveMarks } from '@/actions/tests';
 import { isAbsent } from '@/engine/answers';
@@ -29,6 +29,9 @@ export function MarksImport({ testId, cols, rows }: { testId: string; cols: Col[
     if (cols[0]?.questions && numbered >= 5) for (const c of cols) if (!guess[c.id]) guess[c.id] = '#questions';
     setMap(guess); setTable(res.data);
   }
+  // On a slow connection a file can be chosen before this page is ready; pick it up then
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { void choose(input.current?.files?.[0]); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const used = cols.filter((c) => map[c.id]);
   const byRoll = useMemo(() => new Map(rows.map((r) => [r.roll.toLowerCase(), r])), [rows]);
   const checked = useMemo(() => {
@@ -54,7 +57,7 @@ export function MarksImport({ testId, cols, rows }: { testId: string; cols: Col[
   const bad = checked.filter((r) => r.problems.length);
   const pick = (k: string, label: string, questions = false) => <label key={k} className="field"><span>{label}</span><select value={map[k] ?? ''} onChange={(e) => setMap({ ...map, [k]: e.target.value })}><option value="">Not in this file</option>{questions && qCols.size > 0 && <option value="#questions">One column per question ({qCols.size} found)</option>}{[...new Set(head)].filter(Boolean).map((h) => <option key={h}>{h}</option>)}</select></label>;
   return <div className="grid gap-6">
-    <div className="grid gap-2"><input type="file" accept=".xlsx,.csv,.tsv" aria-label="Marks file" onChange={(e) => choose(e.target.files?.[0])} /><small className="hint">Excel or CSV from OMR software or Google Sheets, with a heading row. Write AB for absent students.</small></div>
+    <div className="grid gap-2"><input ref={input} type="file" accept=".xlsx,.csv,.tsv" aria-label="Marks file" onChange={(e) => choose(e.target.files?.[0])} /><small className="hint">Excel or CSV from OMR software or Google Sheets, with a heading row. Write AB for absent students.</small></div>
     <div aria-live="polite">{busy && <p>Working…</p>}{msg && <p className={`note ${msg.bad ? 'note-bad' : 'note-good'}`}>{msg.text}</p>}</div>
     {table && <>
       <section className="rule"><h2 className="mb-3">Match the columns</h2><div className="grid gap-4 sm:grid-cols-3">{pick('roll', 'Roll number')}{cols.map((c) => pick(c.id, `${c.label}${c.questions ? ' answers' : ` (out of ${c.max})`}`, !!c.questions))}</div></section>

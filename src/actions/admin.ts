@@ -45,12 +45,25 @@ export const saveAnalysis = act(async (f) => {
   if (!(d.strong > d.steady && d.steady > d.needs)) throw new Problem('Strong must be above Steady, and Steady above Needs work.');
   const s = await requireUser('admin');
   await asUser(s.userId, async (tx) => {
-    await tx`update colleges set settings = ${tx.json({ ...s.college.settings, halfLifeDays: d.halfLifeDays, k: d.k, targetAccuracy: d.targetAccuracy / 100, bands: { strong: d.strong, steady: d.steady, needs: d.needs }, showRank: f.get('showRank') === 'on' })} where id = ${s.college.id}`;
+    await tx`update colleges set settings = ${tx.json({ ...s.college.settings, halfLifeDays: d.halfLifeDays, k: d.k, targetAccuracy: d.targetAccuracy / 100, bands: { strong: d.strong, steady: d.steady, needs: d.needs } })} where id = ${s.college.id}`;
     await audit(tx, s, 'settings.analysis', d);
   });
   await recomputeAll(s.college.id);
   refresh();
   return { ok: 'Saved, and every student has been recalculated.' };
+});
+export const standardRules = act(async () => {
+  const s = await requireUser('admin');
+  await asUser(s.userId, async (tx) => { await tx`update colleges set settings = ${tx.json({ showRank: s.college.settings.showRank })} where id = ${s.college.id}`; await audit(tx, s, 'settings.analysis', { standard: true }); });
+  await recomputeAll(s.college.id);
+  refresh();
+  return { ok: 'The standard rules are in use, and every student has been recalculated.' };
+});
+export const saveShowRank = act(async (f) => {
+  const s = await requireUser('admin');
+  await asUser(s.userId, (tx) => tx`update colleges set settings = ${tx.json({ ...s.college.settings, showRank: f.get('showRank') === 'on' } as never)} where id = ${s.college.id}`);
+  refresh();
+  return { ok: 'Saved.' };
 });
 async function recomputeAll(collegeId: string) {
   const ids = (await root()`select id from students where college_id = ${collegeId} and active`).map((r) => r.id as string);

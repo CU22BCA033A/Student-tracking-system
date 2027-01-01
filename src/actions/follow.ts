@@ -71,7 +71,7 @@ export const makePlan = act(async (f) => {
     const v = await loadStudent(tx, s, id);
     if (!v) throw new Problem('This student was not found.');
     const by = new Map(v.chapters.map((c) => [c.id, c]));
-    const items = weekPlan(v.next.map((n) => ({ id: n.id, name: n.name, cause: by.get(n.id)!.cause, reason: by.get(n.id)!.cause ? ADVICE[by.get(n.id)!.cause!] : `Possible gain about ${Math.max(1, Math.round(n.gain))} marks` })), v.chapters.filter((c) => c.band === 'strong' || c.band === 'steady').sort((a, b) => b.score! - a.score!).slice(0, 10), minutes);
+    const items = weekPlan(v.next.map((n) => ({ id: n.id, name: n.name, cause: by.get(n.id)!.cause, reason: by.get(n.id)!.cause ? ADVICE[by.get(n.id)!.cause!] : `Possible gain about ${Math.max(1, Math.round(n.gain))} marks` })), v.chapters.filter((c) => c.band === 'strong' || c.band === 'steady').sort((a, b) => b.score! - a.score!).slice(0, 10), minutes, 7, v.paths.get('ALL')?.path);
     if (!items.length) throw new Problem('A plan needs at least one test with chapter marks or full answers.');
     await tx`delete from study_plan_items where student_id = ${id} and day >= ${start} and not done`;
     const rows = items.map((i) => ({ college_id: s.college.id, student_id: id, day: plus(start, i.day), chapter_id: i.chapter, kind: i.kind, minutes: i.minutes, reason: i.reason }));
@@ -114,6 +114,20 @@ export async function retryMistake(questionId: string, answer: string): Promise<
     return { ok: 'Saved', data };
   } catch (e) { return { error: message(e) }; }
 }
+
+export const addMaterial = act(async (f) => {
+  const s = await requireUser('admin', 'principal', 'lecturer');
+  const d = z.object({ chapter_id: z.string().min(1, 'Choose a chapter.'), level: z.enum(['basics', 'practice', 'challenge']), title: z.string().trim().min(1, 'Give it a title.').max(120), body: z.string().trim().max(6000), url: z.union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Enter a full link that starts with https://' }).max(500)]) }).parse(Object.fromEntries(f));
+  if (!d.body && !d.url) throw new Problem('Write some notes or add a link.');
+  await asUser(s.userId, async (tx) => {
+    const [c] = await tx`select subject_code, app.may_add_material(subject_code) as ok from chapters where id = ${d.chapter_id}`;
+    if (!c?.ok) throw new Problem('You can add material only for the subjects you teach.');
+    await tx`insert into study_materials ${tx({ ...d, body: d.body || null, url: d.url || null, subject_code: c.subject_code, college_id: s.college.id, created_by: s.userId } as never)}`;
+  });
+  refresh();
+  return { ok: 'Added. Students see it beside this chapter.' };
+});
+export const removeMaterial = act(async (f) => { const s = await requireUser('admin', 'principal', 'lecturer'); await asUser(s.userId, (tx) => tx`delete from study_materials where id = ${uuid.parse(f.get('id'))}`); refresh(); });
 
 export const saveEvent = act(async (f) => {
   const s = await requireUser('admin');

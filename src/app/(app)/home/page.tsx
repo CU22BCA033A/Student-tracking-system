@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { asUser, has, isWide, requireUser, type CollegeSession } from '@/lib/auth';
 import { loadStudent } from '@/lib/student';
-import { chapterNames, needs } from '@/lib/classes';
+import { chapterNames, needs, pathGroups } from '@/lib/classes';
+import { moved, ORDER, PATH } from '@/components/path';
 import { averages, renderWidget } from '@/lib/widget-data';
 import { blank } from '@/lib/widgets';
 import { Profile } from '@/components/profile';
@@ -33,7 +34,7 @@ async function Staff({ s }: { s: CollegeSession }) {
     const kinds = wide ? ['track', 'compare', 'support', 'weakest', 'dates'] : lecturer ? ['weakest', 'spread', 'support', 'tests', 'dates'] : ['support', 'track', 'tests', 'dates'];
     const cards = [];
     for (const k of kinds) cards.push({ k, ...(await renderWidget(tx, s, { ...blank(k), ...(k === 'support' && { h: 2 }) })) });
-    return { count, todo: todo.filter((t) => t.missing > 0), gaps, re, subjects, cards };
+    return { paths: await pathGroups(tx, s, {}), count, todo: todo.filter((t) => t.missing > 0), gaps, re, subjects, cards };
   });
   if (!d.count.students) return <><Head title={`Welcome, ${s.name}`} /><Empty action={has(s, 'admin') && <Link className="btn btn-act" href="/admin/guide">Open the setup guide</Link>}>{has(s, 'admin') ? 'Set up your college first. It takes a few minutes.' : 'No students are assigned to you yet. Please ask your college admin.'}</Empty></>;
   if (!d.count.tests) return <><Head title={`Welcome, ${s.name}`} /><Empty action={has(s, 'admin', 'lecturer') && <Link className="btn btn-act" href="/tests/new">Record the first test</Link>}>There are no tests yet. Reports appear as soon as marks are entered.</Empty></>;
@@ -43,6 +44,7 @@ async function Staff({ s }: { s: CollegeSession }) {
   const top = d.re[0], section = d.cards.map((c) => <Section key={c.k} title={c.title}>{c.body}</Section>);
   return <div className="grid gap-9"><Head title={top ? `${top.name} needs attention: ${top.low} of ${top.of} students are below Steady` : `Welcome, ${s.name}`} lead={mentor && !wide && !lecturer ? 'The students you mentor' : undefined}>{has(s, 'admin', 'lecturer') && <Link className="btn btn-main" href="/tests/new">New test</Link>}{(wide || lecturer) && <Link className="btn" href="/chapters">Chapters</Link>}</Head>
     {d.todo.length > 0 && <div className="note note-act"><h2>Marks to enter</h2><ul>{d.todo.slice(0, 5).map((t) => <li key={t.id}><Link href={`/tests/${t.id}/marks`}>{t.name}</Link>: {t.missing} students</li>)}</ul></div>}
+    {d.paths.members.length > 0 && <Section title={d.paths.subject && d.paths.subject !== 'ALL' ? `Student groups in ${SUBJECT[d.paths.subject].name}` : 'Student groups'} how="path"><ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{ORDER.map((p) => { const l = d.paths.members.filter((m) => m.path === p), up = l.filter((m) => moved(m)?.up).length; return <li key={p} className="border-t-2 border-line pt-2"><strong className="text-2xl">{l.length}</strong><br />{l.length ? <Link href={`/groups#${p}`}>{PATH[p].group}</Link> : PATH[p].group}{up > 0 && <><br /><span className="text-good">↑ {up} moved up</span></>}</li>; })}</ul></Section>}
     <div className="grid gap-x-10 gap-y-9 lg:grid-cols-2">{section}</div>
     {merged.size > 0 && <Section title="Subject averages over time" how="scores"><Lines rows={[...merged.values()].sort((a, b) => a.date.localeCompare(b.date))} series={d.subjects.filter((x) => x.rows.length).map(({ c }, i) => ({ key: c, name: SUBJECT[c].name, color: SUBJECT[c].color, dash: i === 4 ? '6 3' : undefined }))} /></Section>}
     {missing.length > 0 && <Section title="Missing information"><ul className="list-disc pl-5">{missing.map((m) => <li key={String(m)}>{m}</li>)}</ul></Section>}</div>;

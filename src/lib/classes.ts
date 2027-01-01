@@ -1,6 +1,8 @@
 import 'server-only';
 import type { Tx } from './db';
-import type { CollegeSession } from './auth';
+import { has, isWide, type CollegeSession } from './auth';
+import { streamSubjects } from '@/engine/eligibility';
+import type { Path } from '@/engine/path';
 import { average } from '@/engine/scoring';
 import type { Cause } from '@/engine/mastery';
 type R = Record<string, any>; // eslint-disable-line
@@ -41,4 +43,24 @@ export async function chapterScores(tx: Tx, s: CollegeSession, chapter: string, 
   for (const q of qs) { const o = scoreAnswer(toQuestion(q), q.answers[q.no]); if (o.max) add(q.student_id, o.outcome === 'correct' || o.outcome === 'bonus' ? o.max : 0, o.max); }
   for (const p of parts) add(p.student_id, p.marks, p.max_marks);
   return new Map([...sum].map(([k, v]) => [k, (100 * v.got) / v.of]));
+}
+
+export type Member = { id: string; name: string; roll_no: string; section: string; path: Path; reason: string; previous: Path | null; since: string; work: { id: string; name: string; band: string }[] };
+/** Students by path, overall or in one subject. Row-level security and the joins keep it to the students this person looks after. */
+export async function pathGroups(tx: Tx, s: CollegeSession, want: { subject?: string; section?: string }) {
+  const wide = isWide(s), mentor = has(s, 'mentor');
+  const teaches = (await tx`select distinct subject_code from teaching_assignments where user_id = ${s.userId} order by 1`).map((r) => r.subject_code as string);
+  const subjects = wide || mentor ? ['ALL', 'PHY', 'CHE', 'MAT', 'BIO', 'CSC'] : teaches;
+  const subject = subjects.includes(want.subject ?? '') ? want.subject! : subjects[0];
+  const sections = await tx`select distinct c.id, c.name from sections c join students s on s.section_id = c.id order by c.name`;
+  if (!subject) return { subject: null, subjects, sections, members: [] as Member[], common: () => [] as { id: string; name: string; students: string[] }[] };
+  const mine = wide ? tx`` : tx`and (s.id in (select app.mentored()) ${subject === 'ALL' ? tx`` : tx`or exists (select from teaching_assignments a where a.user_id = ${s.userId} and a.section_id = s.section_id and a.subject_code = ${subject})`})`;
+  const rows = (await tx`select s.id, s.name, s.roll_no, s.extra_biology, c.name as section, c.stream, coalesce(p.path, 'start') as path, p.reason, p.previous, p.since from students s join sections c on c.id = s.section_id left join student_paths p on p.student_id = s.id and p.subject_code = ${subject} where s.active ${want.section ? tx`and s.section_id::text = ${want.section}` : tx``} ${mine} order by c.name, s.roll_no`).filter((r) => subject === 'ALL' || streamSubjects(r.stream, r.extra_biology).includes(subject));
+  // What to work on: the lowest chapters, in the subjects that need care when working towards a pass
+  const low = rows.length ? await tx`select m.student_id, m.chapter_id, m.band, c.name, coalesce(p.path, 'start') as path from mastery m join chapters c on c.id = m.chapter_id left join student_paths p on p.student_id = m.student_id and p.subject_code = m.subject_code where m.student_id in ${tx(rows.map((r) => r.id as string))} and m.score is not null and (m.band <> 'strong' or m.score < 85) ${subject === 'ALL' ? tx`` : tx`and m.subject_code = ${subject}`} order by m.score` : [];
+  const by = Map.groupBy(low, (m) => m.student_id as string);
+  const members: Member[] = rows.map((r) => { const l = by.get(r.id) ?? [], care = l.filter((m) => m.path === 'pass'); return { id: r.id, name: r.name, roll_no: r.roll_no, section: r.section, path: r.path, reason: r.reason ?? 'No results yet', previous: r.previous, since: r.since, work: (r.path === 'pass' && care.length ? care : l).slice(0, 2).map((m) => ({ id: m.chapter_id, name: m.name, band: m.band })) }; });
+  /** Chapters that at least 3 students of a group should work on. */
+  const common = (path: Path) => { const ids = new Set(members.filter((m) => m.path === path).map((m) => m.id)); return [...Map.groupBy(low.filter((m) => ids.has(m.student_id) && (path === 'top' ? m.band !== 'strong' : m.band === 'weak' || m.band === 'needs')), (m) => m.chapter_id as string)].map(([id, l]) => ({ id, name: l[0].name as string, students: l.map((m) => m.student_id as string) })).filter((x) => x.students.length >= 3).sort((a, b) => b.students.length - a.students.length).slice(0, 3); };
+  return { subject, subjects, sections, members, common };
 }

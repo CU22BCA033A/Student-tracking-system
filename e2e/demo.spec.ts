@@ -36,7 +36,24 @@ test('staff plan extra help, draft a message and save a dashboard', async ({ bro
   await p.getByRole('button', { name: /^Remove:/ }).first().click(); await p.getByLabel('Add').selectOption('dates'); await p.getByRole('button', { name: /^Make wider/ }).last().click();
   await p.getByRole('button', { name: 'Save', exact: true }).click(); await expect(p.getByRole('heading', { level: 1, name: 'My view' })).toBeVisible(); expect(await p.locator('main section.panel').count()).toBe(n);
 });
-const PAGES: [string, string[]][] = [[at('admin'), ['/home', '/students', '/tests', '/tests/new', '/chapters']], [at('admin'), ['/support', '/dashboards', '/admin/staff', '/admin/college', '/messages']], ['sahyadri-demo-1001', ['/home', '/tests', '/plan', '/mistakes', '/calendar']], ['sahyadri-demo-p1001', ['/home', '/calendar']]];
+test('groups come from tests, and a lecturer’s material reaches the student', async ({ browser }) => {
+  const p = await enter(browser, at('physics'));
+  await p.goto('/groups'); await ready(p); await expect(p.getByLabel('Subject').locator('option')).toHaveText(['Physics']);
+  await expect(p.getByRole('heading', { name: /Basics and a safe pass first: \d+/ })).toBeVisible(); await expect(p.getByRole('heading', { name: /Going for top marks and rank: \d+/ })).toBeVisible();
+  await p.goto('/materials?chapter=PHY-2-03'); await ready(p);
+  await p.getByLabel('Title').fill('Kirchhoff in five steps'); await p.getByLabel('Notes or worked example').fill('Mark the currents first.'); await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(p.getByText('Mark the currents first.').last()).toBeVisible();
+  const st = await enter(browser, 'sahyadri-demo-1002');
+  await expect(st.locator('[data-path]')).toBeVisible(); await expect(st.getByText('Only staff see')).toHaveCount(0);
+  await st.goto('/materials'); await expect(st.getByText('Kirchhoff in five steps')).toBeVisible(); await expect(st.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+  await st.goto('/groups'); await expect(st).not.toHaveURL(/groups/);
+});
+test('the college page no longer asks for calculation numbers', async ({ browser }) => {
+  const p = await enter(browser, at('admin'));
+  await p.goto('/admin/college'); await expect(p.getByText('There is nothing to set up')).toBeVisible(); await expect(p.getByText(/Half-life/)).toHaveCount(0);
+  await p.goto('/admin/rules'); await expect(p.getByRole('heading', { name: 'The standard rules are in use' })).toBeVisible();
+});
+const PAGES: [string, string[]][] = [[at('admin'), ['/home', '/students', '/tests', '/tests/new', '/chapters', '/groups', '/materials']], [at('admin'), ['/support', '/dashboards', '/admin/staff', '/admin/college', '/messages']], ['sahyadri-demo-1001', ['/home', '/tests', '/plan', '/mistakes', '/materials', '/calendar']], ['sahyadri-demo-p1001', ['/home', '/calendar']]];
 for (const theme of ['light', 'dark'] as const) for (const [who, paths] of PAGES) test(`no serious accessibility faults: ${theme}, ${who.split('@')[0]}, ${paths[0]}`, async ({ browser }) => {
   const faults: string[] = [], p = await enter(browser, who, undefined, { colorScheme: theme });
   for (const x of paths) { await p.goto(x); await ready(p); const r = await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa']).analyze(); for (const v of r.violations) if (v.impact === 'serious' || v.impact === 'critical') faults.push(`${x} ${v.id} ×${v.nodes.length}: ${v.nodes[0].target} ${v.nodes[0].any[0]?.message ?? ''}`.slice(0, 260)); }

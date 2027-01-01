@@ -6,6 +6,7 @@ import { average, scoreAnswer, scoreSheet } from '../engine/scoring';
 import { chapterMastery, likelyCause, rawAccuracy, shrink, type Observation } from '../engine/mastery';
 import { calibrate, kcetMerit, predict, type ChapterInput, type Mock, type Prediction } from '../engine/predict';
 import { supportFlags, type TestPoint } from '../engine/warning';
+import { overallPath, subjectPath, type Part } from '../engine/path';
 import { streamSubjects } from '../engine/eligibility';
 import { mergeSettings } from './settings';
 
@@ -84,7 +85,8 @@ export async function recomputeStudents(db: Db, collegeId: string, ids: string[]
   const widen = (exam: string) => calibrate((actuals.get(exam) ?? []).map((r) => ({ low: r.predicted_low, high: r.predicted_high, actual: r.score }))).widen;
   const ago = (d: string) => Math.max(0, Math.round((today.getTime() - Date.parse(d)) / 86400000));
 
-  const mastery: Row[] = [], predictions: Row[] = [], flags: Row[] = [];
+  const mastery: Row[] = [], predictions: Row[] = [], flags: Row[] = [], paths: Row[] = [];
+  const oldPaths = new Map((await db`select * from student_paths where student_id in ${db(ids)}`).map((r) => [`${r.student_id}|${r.subject_code}`, r]));
   for (const st of students) {
     const presentIn = new Set((entries.get(st.id) ?? []).filter((e) => e.status === 'present' && tests.has(e.test_id)).map((e) => e.test_id as string));
     const obs = new Map<string, Observation[]>(), subjObs = new Map<string, Observation[]>();
@@ -153,7 +155,7 @@ export async function recomputeStudents(db: Db, collegeId: string, ids: string[]
       return { subject: s, max, marks: r.length ? Math.round((max * r.reduce((a, x) => a + x.marks, 0)) / r.reduce((a, x) => a + x.max_marks, 0)) : null };
     });
     const today10 = today.toISOString().slice(0, 10);
-    let primary: { high: number | null; max: number; goal: number | null; name: string } | null = null;
+    let primary: { p: Prediction; high: number | null; max: number; goal: number | null; name: string } | null = null;
     for (const t of tgt) {
       const { p, pattern, weightsVerified } = t.exam_code === 'BOARD' ? board : runExam(t.exam_code, t.exam_year);
       const detail: PredictionDetail = { mid: p.mid, coverage: p.coverage, tests: p.tests, mocks: p.mocks, missing: p.missing, perSubject: p.perSubject, weightsVerified, patternYear: pattern.year, patternVerified: pattern.verified };
@@ -166,7 +168,7 @@ export async function recomputeStudents(db: Db, collegeId: string, ids: string[]
           detail.merit = { low: m('low'), mid: m('mid'), high: m('high'), boardLow: Math.round(whole('low')), boardHigh: Math.round(whole('high')), practicalAssumed: internal.some((i) => pcm.includes(i.subject) && i.marks == null) };
         } else detail.meritMissing = board.p.missing;
       }
-      if (t.is_primary) primary = { high: p.high, max: p.max, goal: t.goal_score, name: exams.get(t.exam_code)!.short_name };
+      if (t.is_primary) primary = { p, high: p.high, max: p.max, goal: t.goal_score, name: exams.get(t.exam_code)!.short_name };
       predictions.push({ college_id: collegeId, student_id: st.id, exam_code: t.exam_code, made_on: today10, low: p.low, high: p.high, max_score: p.max, confidence: p.confidence, detail, engine_version: ENGINE_VERSION });
     }
 
@@ -176,6 +178,21 @@ export async function recomputeStudents(db: Db, collegeId: string, ids: string[]
     }).sort((a, b) => a.date.localeCompare(b.date));
     const passPct = (board.pattern.rules.pass_subject_pct ?? 30) / 100;
     const passRisk = st.class_year === 2 ? board.p.perSubject.map((x) => ({ subject: subjects.get(x.subject)!.name as string, low: x.low, mid: x.mid, need: Math.ceil(passPct * x.max) })).filter((x) => x.low < x.need && x.mid < 1.35 * x.need) : [];
+    const taken = [...presentIn].sort((a, b) => tests.get(b)!.held_on.localeCompare(tests.get(a)!.held_on));
+    const recent = (code: string | null) => {
+      const v = taken.flatMap((id) => { const r = res.filter((x) => x.test_id === id && (!code || x.subject_code === code)), max = r.reduce((a, x) => a + x.max_marks, 0); return max ? [(100 * r.reduce((a, x) => a + x.marks, 0)) / max] : []; }).slice(0, 5);
+      return v.length ? { pct: average(v)!, n: v.length } : null;
+    };
+    const addPath = (subject_code: string, x: ReturnType<typeof subjectPath>) => {
+      const old = oldPaths.get(`${st.id}|${subject_code}`), same = old?.path === x.path;
+      paths.push({ college_id: collegeId, student_id: st.id, subject_code, path: x.path, reason: x.reason, now: x.now, need: x.need, max: x.max, previous: same ? old!.previous : old?.path ?? null, since: same ? old!.since : today10 });
+    };
+    const examName = primary?.name ?? 'the exam', bySubject = mine.map((code) => {
+      const part = (p: Prediction | undefined): Part | null => (p?.low == null ? null : p.perSubject.find((x) => x.subject === code) ?? null), b = part(board.p);
+      return { code, name: subjects.get(code)!.name as string, ...subjectPath({ examName, exam: part(primary?.p), board: b, need: b && Math.ceil(passPct * b.max), passVerified: board.pattern.verified, recent: recent(code) }) };
+    });
+    for (const x of bySubject) addPath(x.code, x);
+    addPath('ALL', overallPath(examName, primary?.p.low != null ? { low: primary.p.low, mid: primary.p.mid!, max: primary.p.max } : null, bySubject, recent(null)));
     const f = supportFlags(points, { goal: primary?.goal, predictedHigh: primary?.high, max: primary?.max, examName: primary?.name, passRisk, passVerified: board.pattern.verified });
     if (f.length) flags.push({ college_id: collegeId, student_id: st.id, reasons: f, score: f.reduce((a, x) => a + x.weight, 0) });
   }
@@ -185,6 +202,8 @@ export async function recomputeStudents(db: Db, collegeId: string, ids: string[]
   await insertMany(db, 'mastery', mastery.map((m) => ({ ...m, cause_override: overrides.get(`${m.student_id}|${m.chapter_id}`) ?? null })));
   await db`delete from predictions where student_id in ${db(ids)} and made_on = ${today.toISOString().slice(0, 10)}`;
   await insertMany(db, 'predictions', predictions.map((p) => ({ ...p, detail: db.json(p.detail) })));
+  await db`delete from student_paths where student_id in ${db(ids)}`;
+  await insertMany(db, 'student_paths', paths);
   await db`delete from support_flags where student_id in ${db(ids)}`;
   await insertMany(db, 'support_flags', flags.map((f) => ({ ...f, reasons: db.json(f.reasons) })));
 }

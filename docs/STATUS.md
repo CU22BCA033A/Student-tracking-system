@@ -33,3 +33,11 @@ Last checked 1 January 2027, on a local PostgreSQL 16 database with demo data.
 11. **Email sending** has not been tried with a real provider.
 12. **No real lecturer has used it.** The 10-minute target for 60 students is therefore not proven. Typing every answer of a full mock by hand will take longer; import the OMR file.
 13. **Legal advice is needed** before using data of students under 18. See `PRIVACY.md`.
+
+## Paths and learning material (added later)
+
+- Each student gets a path per subject and overall, from tests only: Basics first, Building up, Top marks, or More tests needed. The 30% and 70% lines are this app's own choice and have not been checked against real results.
+- Topic advice needs tests with each answer entered and topics tagged.
+- The app does not write lessons itself. Lecturers add the notes and links.
+- Ranks still appear only when the college loads past score and rank data.
+- The technical analysis form moved to an optional page, *Settings → College → Calculation rules*.

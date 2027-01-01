@@ -1,5 +1,6 @@
+import Link from 'next/link';
 import { asUser, requireUser } from '@/lib/auth';
-import { removeLogo, saveAnalysis, saveCollege } from '@/actions/admin';
+import { removeLogo, saveCollege, saveShowRank } from '@/actions/admin';
 import { ActionForm } from '@/components/form';
 import { LogoInput } from '@/components/logo-input';
 import { Field, Head, Logo, Section } from '@/components/ui';
@@ -8,7 +9,6 @@ export const metadata = { title: 'College' };
 export default async function Page() {
   const s = await requireUser('admin');
   const [c] = await asUser(s.userId, (tx) => tx`select * from colleges`);
-  const a = s.college.settings;
   return <div className="grid gap-10"><Head title="College name and logo" />
     <ActionForm action={saveCollege} className="grid gap-4 sm:grid-cols-2">
       <Field label="College name"><input name="name" defaultValue={c.name} required /></Field><Field label="Name in Kannada (optional)"><input name="name_kn" lang="kn" defaultValue={c.name_kn ?? ''} /></Field>
@@ -19,11 +19,6 @@ export default async function Page() {
       <div className="field sm:col-span-2"><span className="flex items-center gap-3">Logo <Logo college={s.college} /></span><LogoInput name={c.name} accent={c.accent} /></div>
     </ActionForm>
     {s.college.logo_version > 0 && <ActionForm action={removeLogo} submit="Remove the logo" kind="plain" small />}
-    <Section title="How results are analysed" how="mastery"><ActionForm action={saveAnalysis} className="grid gap-4 sm:grid-cols-3">
-      <Field label="Half-life of old results (days)" hint="A test this old counts half as much"><input name="halfLifeDays" type="number" defaultValue={a.halfLifeDays} /></Field>
-      <Field label="Small-sample strength (k)" hint="Higher means small tests change mastery less"><input name="k" type="number" defaultValue={a.k} /></Field>
-      <Field label="Target accuracy (%)" hint="Used to work out possible gains"><input name="targetAccuracy" type="number" defaultValue={a.targetAccuracy * 100} /></Field>
-      <Field label="Strong from"><input name="strong" type="number" defaultValue={a.bands.strong} /></Field><Field label="Steady from"><input name="steady" type="number" defaultValue={a.bands.steady} /></Field><Field label="Needs work from" hint="Below this is Weak"><input name="needs" type="number" defaultValue={a.bands.needs} /></Field>
-      <label className="flex items-center gap-2 sm:col-span-3"><input type="checkbox" name="showRank" defaultChecked={a.showRank} />Let each student see their own rank in the section</label>
-    </ActionForm></Section></div>;
+    <Section title="What students can see"><ActionForm action={saveShowRank}><label className="flex items-center gap-2"><input type="checkbox" name="showRank" defaultChecked={s.college.settings.showRank} />Let each student see their own rank in the section</label></ActionForm></Section>
+    <p className="text-soft">Results are analysed automatically from the tests. There is nothing to set up. <Link href="/admin/rules">Calculation rules (optional)</Link></p></div>;
 }

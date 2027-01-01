@@ -6,6 +6,7 @@ import { Trend } from './charts';
 import { SyllabusMap } from './syllabus-map';
 import { WhatIf } from './what-if';
 import { ActionForm } from './form';
+import { PathPanel, TopicGaps } from './path';
 import { addNote } from '@/actions/follow';
 
 export function Bar({ value, color = 'var(--teal-ink)', mark, label }: { value: number; color?: string; mark?: number | null; label: string }) {
@@ -41,7 +42,7 @@ export function Profile({ v, s, base }: { v: StudentView; s: CollegeSession; bas
         <p className="mt-3 text-soft">{v.daysLeft != null ? <><strong className="text-ink">{v.daysLeft} days</strong> to {v.exam.short_name} on {day(v.examDay, true)}</> : `The ${v.exam.short_name} ${v.year} date has not been added to the college calendar.`}</p></div>
       <div className="panel">{!v.full ? <p className="text-soft">You see {v.visible.map((c) => SUBJECT[c].name).join(' and ') || 'no subjects'} for this student. Predictions use every subject, so only mentors, the principal and the admin see them.</p> : p ? <><PredictionLine p={p} />
         {p.rank && <p className="mt-2">{rankText(p.rank)}: an estimate based on {p.rank.year} data{!p.rank.verified && ' that is not verified'}. <How id="rank">About this</How></p>}
-        {p.exam === 'JEE_MAIN' && p.low != null && !p.rank && <p className="hint mt-2">No score-to-percentile data is loaded, so only marks are shown.</p>}
+        {p.exam !== 'BOARD' && p.low != null && !p.rank && <p className="hint mt-2">No rank is shown: the college has not loaded past score and rank data that covers these marks.</p>}
         {p.detail.merit && <p className="mt-2">Engineering merit <strong>{round(p.detail.merit.low, 1)}–{round(p.detail.merit.high, 1)}%</strong>: half from KCET, half from an estimated {p.detail.merit.boardLow}–{p.detail.merit.boardHigh} of 300 in board Physics, Chemistry and Mathematics{p.detail.merit.practicalAssumed && ' (practical marks not entered are assumed to match theory)'}.</p>}
         {p.exam === 'KCET' && v.kcetBlanks > 0 && <p className="note note-act mt-2">{v.kcetBlanks} question{v.kcetBlanks > 1 ? 's were' : ' was'} left blank in KCET tests. KCET has no negative marking, so answer every question.</p>}
         {p.exam === 'BOARD' && p.detail.internal && <p className="mt-2 text-soft">Practical or internal marks: {p.detail.internal.map((i) => `${SUBJECT[i.subject].name} ${i.marks == null ? 'not entered' : `${i.marks} of ${i.max}`}`).join(' · ')}</p>}
@@ -50,10 +51,14 @@ export function Profile({ v, s, base }: { v: StudentView; s: CollegeSession; bas
         <p className="mt-2"><How id="prediction" /></p></> : <p>No target exam has been chosen yet.</p>}</div>
     </header>
 
+    <PathPanel v={v} />
+
     {staff && v.flags.length > 0 && <section className="note note-act"><h2>Needs support</h2><ul className="list-disc pl-5">{v.flags.map((f) => <li key={f.text}>{f.text}</li>)}</ul><p className="hint">Only staff see this. <How id="support" /></p></section>}
 
-    <Section title="Do this next" how="priority">{top.length ? <ol className="grid gap-3 lg:grid-cols-3">{top.map((a, i) => { const c = byId.get(a.id)!; return <li key={a.id} className="panel !border-l-4" style={{ borderLeftColor: 'var(--act)' }}><p className="text-sm text-soft">{i + 1} · {SUBJECT[a.subject].name}</p><h3 className="!text-lg"><Link href={`/students/${st.id}/chapters/${a.id}?exam=${v.exam.code}`}>{a.name}</Link></h3><p className="mt-1">{c.cause ? ADVICE[c.cause] : 'Review recent mistakes, then practise 15 questions.'}</p><p className="hint mt-2">{a.reason}</p></li>; })}</ol> : <Empty>There is not enough chapter-level data yet. Suggestions appear once tests with chapter marks or full answers are entered.</Empty>}
+    <Section title="Do this next" how="priority">{top.length ? <ol className="grid gap-3 lg:grid-cols-3">{top.map((a, i) => { const c = byId.get(a.id)!, weak = v.gaps.filter((g) => g.chapter === a.id).slice(0, 3), learn = v.materials.filter((m) => m.chapter_id === a.id).length; return <li key={a.id} className="panel !border-l-4" style={{ borderLeftColor: 'var(--act)' }}><p className="text-sm text-soft">{i + 1} · {SUBJECT[a.subject].name}</p><h3 className="!text-lg"><Link href={`/students/${st.id}/chapters/${a.id}?exam=${v.exam.code}`}>{a.name}</Link></h3><p className="mt-1">{c.cause ? ADVICE[c.cause] : 'Review recent mistakes, then practise 15 questions.'}</p>{weak.length > 0 && <p className="mt-2">Topics: {weak.map((g) => `${g.name} (${g.right} of ${g.seen} right)`).join(', ')}</p>}<p className="hint mt-2">{a.reason}</p>{(learn > 0 || own) && <p className="no-print mt-2 flex flex-wrap gap-x-4">{learn > 0 && <Link href={own ? `/materials#${a.id}` : `/students/${st.id}/chapters/${a.id}#learn`}>Learn ({learn})</Link>}{own && <Link href={`/mistakes?chapter=${a.id}`}>Retry mistakes</Link>}</p>}</li>; })}</ol> : <Empty>There is not enough chapter-level data yet. Suggestions appear once tests with chapter marks or full answers are entered.</Empty>}
       {v.next.length > 3 && <details className="mt-3"><summary className="link text-sm">Next in line</summary><ul className="mt-2 list-disc pl-5">{v.next.slice(3, 8).map((a) => <li key={a.id}>{a.reason}</li>)}</ul></details>}</Section>
+
+    <Section title={v.paths.get('ALL')?.path === 'top' ? 'Topics where marks are still left' : 'Topics to work on'} how="topics"><TopicGaps v={v} /></Section>
 
     <Section title="Progress over time" how="scores"><Trend points={points} subjects={names} exams={EXAM} bands={bands} own={own} /></Section>
 
